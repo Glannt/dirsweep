@@ -25,7 +25,7 @@ App Windows viết bằng Rust, gồm GUI egui và CLI. Dùng để giải phón
 - So tên thư mục, không phân biệt hoa thường. Hỗ trợ `*` ở đầu hoặc cuối mẫu (`*.egg-info`, `cmake-build-*`).
 - `Safe`: tên không thể là mã nguồn viết tay, khớp tên là đủ.
 - `Risky`: phải có bảo lãnh, kiểm theo thứ tự:
-  1. Thư mục nằm trong git repo và bị `.gitignore` bỏ qua → `WHY = .gitignore`.
+  1. Thư mục nằm trong git repo và có `.gitignore` chứa mẫu khớp **chính thư mục đó** → `WHY = .gitignore`. Thư mục cha bị ignore không tính, vì như vậy mọi `build/` viết tay bên trong một thư mục bị ignore đều được bảo lãnh.
   2. Thư mục nằm trong git repo, không bị ignore, có file được track → `Skipped(Tracked)`.
   3. Có manifest đúng hệ sinh thái ở tổ tiên gần nhất (tối đa 8 cấp, không vượt root) → `WHY = <đường dẫn manifest>`.
   4. Không có gì → `Skipped(NoManifest)`, vẫn đi tiếp vào trong thư mục đó.
@@ -49,7 +49,7 @@ Bảng preset như §5.2 của file ý tưởng, kèm các điều chỉnh sau:
 | `bytes` | tổng logical size của file bên trong (không theo link) |
 | `freed` | phần giải phóng thật: trừ file có số hardlink > 1 và file cloud placeholder (OneDrive) |
 | `files` | số file |
-| `idle` | `now − hoạt động cuối của project`. Hoạt động cuối lấy theo thứ tự: mtime `.git/logs/HEAD` của repo chứa project, nếu không có thì mtime mới nhất của file nguồn (bỏ qua thư mục candidate/veto, tối đa 2.000 file) |
+| `idle` | `now − hoạt động cuối của project`. Hoạt động cuối lấy theo thứ tự: mtime `.git/logs/HEAD` của repo chứa project (repo chưa có commit thì không tính), nếu không có thì mtime mới nhất của file nguồn (bỏ qua thư mục candidate/veto, tối đa 2.000 file) |
 | `why` | `.gitignore`, đường dẫn manifest, hoặc trống (Safe) |
 | `notes` | `hardlink`, `cloud` |
 
