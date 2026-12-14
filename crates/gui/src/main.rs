@@ -1,12 +1,14 @@
 #![windows_subsystem = "windows"]
 //! dirsweep GUI: Project / System / Leftovers tabs over dirsweep-core.
 
+mod icons;
 mod leftovers_tab;
 mod project_tab;
 mod system_tab;
 mod ui_util;
 
 use eframe::egui;
+use icons::Icon;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Tab {
@@ -25,11 +27,24 @@ struct App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         egui::Panel::top("tabs").show(ui, |ui| {
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut self.tab, Tab::Project, "📁 Project");
-                ui.selectable_value(&mut self.tab, Tab::System, "🧹 Hệ thống");
-                ui.selectable_value(&mut self.tab, Tab::Leftovers, "🔎 App sót lại");
+                for (tab, icon, label) in [
+                    (Tab::Project, Icon::Folder, "Project"),
+                    (Tab::System, Icon::Sparkles, "Hệ thống"),
+                    (Tab::Leftovers, Icon::PackageSearch, "App sót lại"),
+                ] {
+                    let selected = self.tab == tab;
+                    let img = icons::img(ui, icon);
+                    if ui
+                        .add(egui::Button::selectable(selected, (img, label)))
+                        .clicked()
+                    {
+                        self.tab = tab;
+                    }
+                }
             });
+            ui.add_space(2.0);
         });
         egui::CentralPanel::default_margins().show(ui, |ui| match self.tab {
             Tab::Project => self.project.ui(ui),
@@ -45,9 +60,14 @@ impl eframe::App for App {
 
 /// Segoe UI covers Vietnamese diacritics; fall back to egui's fonts if it is missing.
 fn setup_fonts(ctx: &egui::Context) {
-    let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") else { return };
+    let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") else {
+        return;
+    };
     let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert("segoe".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+    fonts.font_data.insert(
+        "segoe".into(),
+        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+    );
     if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
         family.insert(0, "segoe".into());
     }
@@ -56,13 +76,17 @@ fn setup_fonts(ctx: &egui::Context) {
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1200.0, 760.0]).with_title("dirsweep"),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1200.0, 760.0])
+            .with_min_inner_size([720.0, 480.0])
+            .with_title("dirsweep"),
         ..Default::default()
     };
     eframe::run_native(
         "dirsweep",
         options,
         Box::new(|cc| {
+            egui_extras::install_image_loaders(&cc.egui_ctx);
             setup_fonts(&cc.egui_ctx);
             Ok(Box::new(App {
                 tab: Tab::Project,

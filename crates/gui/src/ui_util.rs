@@ -10,7 +10,11 @@ pub fn reveal(path: &Path) {
 
 /// A path label with a right-click menu: reveal in Explorer, copy path.
 pub fn path_label(ui: &mut egui::Ui, shown: &str, full: &Path) {
-    let resp = ui.add(egui::Label::new(shown).truncate().sense(egui::Sense::click()));
+    let resp = ui.add(
+        egui::Label::new(shown)
+            .truncate()
+            .sense(egui::Sense::click()),
+    );
     let resp = resp.on_hover_text(plain_path(full).display().to_string());
     if resp.double_clicked() {
         reveal(full);

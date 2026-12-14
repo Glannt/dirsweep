@@ -20,7 +20,7 @@ winreg = "0.56"
 winapi-util = "0.1.11"
 clap = { version = "4.6", features = ["derive"] }
 eframe = "0.38"
-egui_extras = "0.38"
+egui_extras = { version = "0.38", features = ["svg"] }
 rfd = "0.18"
 tempfile = "3"
 assert_cmd = "2"

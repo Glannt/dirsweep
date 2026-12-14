@@ -1,7 +1,10 @@
 //! Project tab: scan roots, review candidates, delete the checked ones.
 
+use crate::icons::{self, Icon};
 use crate::ui_util::path_label;
-use dirsweep_core::delete::{DeleteEvent, DeleteMode, DeleteOptions, DeleteSummary, default_log_path, delete_all};
+use dirsweep_core::delete::{
+    DeleteEvent, DeleteMode, DeleteOptions, DeleteSummary, default_log_path, delete_all,
+};
 use dirsweep_core::preset::default_presets;
 use dirsweep_core::util::{fmt_age, fmt_bytes, plain_path};
 use dirsweep_core::{Candidate, Event, Note, Preset, ScanOptions, Tier, scan};
@@ -74,10 +77,17 @@ impl Default for ProjectTab {
     fn default() -> Self {
         let (tx, rx) = channel();
         let defaults = default_presets();
-        let roots = [r"D:\WorkSpace"].iter().map(PathBuf::from).filter(|p| p.is_dir()).collect();
+        let roots = [r"D:\WorkSpace"]
+            .iter()
+            .map(PathBuf::from)
+            .filter(|p| p.is_dir())
+            .collect();
         Self {
             roots,
-            presets: Preset::ALL.iter().map(|&p| (p, defaults.contains(&p))).collect(),
+            presets: Preset::ALL
+                .iter()
+                .map(|&p| (p, defaults.contains(&p)))
+                .collect(),
             min_freed_mb: 0,
             min_idle_days: 0,
             search: String::new(),
@@ -118,11 +128,21 @@ impl ProjectTab {
         self.busy = Busy::Scanning { dirs: 0 };
         self.status = "Đang quét...".into();
         let opts = ScanOptions {
-            presets: self.presets.iter().filter(|(_, on)| *on).map(|(p, _)| *p).collect(),
+            presets: self
+                .presets
+                .iter()
+                .filter(|(_, on)| *on)
+                .map(|(p, _)| *p)
+                .collect(),
             measure: true,
             ..Default::default()
         };
-        let (roots, tx, cancel, ctx) = (self.roots.clone(), self.tx.clone(), self.cancel.clone(), ctx.clone());
+        let (roots, tx, cancel, ctx) = (
+            self.roots.clone(),
+            self.tx.clone(),
+            self.cancel.clone(),
+            ctx.clone(),
+        );
         self.worker = Some(std::thread::spawn(move || {
             for root in roots {
                 let send = |e: Event| {
@@ -139,15 +159,27 @@ impl ProjectTab {
     }
 
     fn start_delete(&mut self, ctx: &egui::Context) {
-        let picked: Vec<Candidate> = self.visible().into_iter().filter(|&i| self.rows[i].checked).map(|i| self.rows[i].c.clone()).collect();
+        let picked: Vec<Candidate> = self
+            .visible()
+            .into_iter()
+            .filter(|&i| self.rows[i].checked)
+            .map(|i| self.rows[i].c.clone())
+            .collect();
         if picked.is_empty() {
             return;
         }
         self.cancel = Arc::new(AtomicBool::new(false));
-        self.busy = Busy::Deleting { done: 0, total: picked.len() };
+        self.busy = Busy::Deleting {
+            done: 0,
+            total: picked.len(),
+        };
         let opts = DeleteOptions {
             jobs: 0,
-            mode: if self.permanent { DeleteMode::Permanent } else { DeleteMode::Trash },
+            mode: if self.permanent {
+                DeleteMode::Permanent
+            } else {
+                DeleteMode::Trash
+            },
             log_path: default_log_path(SystemTime::now()),
         };
         let (tx, cancel, ctx) = (self.tx.clone(), self.cancel.clone(), ctx.clone());
@@ -169,8 +201,15 @@ impl ProjectTab {
                 Msg::Scan(Event::Found(c)) => {
                     let checked = c.idle_secs.is_some_and(|s| s >= FRESH_DAYS * DAY);
                     self.index.insert(c.path.clone(), self.rows.len());
-                    let key = format!("{} {}", plain_path(&c.path).display(), c.kind).to_lowercase();
-                    self.rows.push(Row { c, key, checked, deleted: false, error: None });
+                    let key =
+                        format!("{} {}", plain_path(&c.path).display(), c.kind).to_lowercase();
+                    self.rows.push(Row {
+                        c,
+                        key,
+                        checked,
+                        deleted: false,
+                        error: None,
+                    });
                 }
                 Msg::Scan(Event::Measured { path, m }) => {
                     if let Some(&i) = self.index.get(&path) {
@@ -187,7 +226,11 @@ impl ProjectTab {
                     self.busy = Busy::Idle;
                     self.worker.take().map(JoinHandle::join);
                     let total: u64 = self.rows.iter().map(|r| r.c.freed).sum();
-                    self.status = format!("Tìm thấy {} thư mục, tổng {} giải phóng được.", self.rows.len(), fmt_bytes(total));
+                    self.status = format!(
+                        "Tìm thấy {} thư mục, tổng {} giải phóng được.",
+                        self.rows.len(),
+                        fmt_bytes(total)
+                    );
                 }
                 Msg::Deleted(e) => {
                     if let Busy::Deleting { done, .. } = &mut self.busy {
@@ -212,7 +255,9 @@ impl ProjectTab {
                         s.deleted.len(),
                         fmt_bytes(s.bytes_freed),
                         s.failures.len(),
-                        s.log_path.map(|p| format!(" Log: {}", p.display())).unwrap_or_default()
+                        s.log_path
+                            .map(|p| format!(" Log: {}", p.display()))
+                            .unwrap_or_default()
                     );
                 }
             }
@@ -224,9 +269,13 @@ impl ProjectTab {
         let mut v: Vec<usize> = (0..self.rows.len())
             .filter(|&i| {
                 let c = &self.rows[i].c;
-                (query.is_empty() || query.split_whitespace().all(|w| self.rows[i].key.contains(w)))
+                (query.is_empty()
+                    || query
+                        .split_whitespace()
+                        .all(|w| self.rows[i].key.contains(w)))
                     && (!c.measured || c.freed >= self.min_freed_mb * 1024 * 1024)
-                    && (self.min_idle_days == 0 || c.idle_secs.is_some_and(|s| s >= self.min_idle_days * DAY))
+                    && (self.min_idle_days == 0
+                        || c.idle_secs.is_some_and(|s| s >= self.min_idle_days * DAY))
             })
             .collect();
         let (col, desc) = self.sort;
@@ -253,23 +302,30 @@ impl ProjectTab {
             .iter()
             .filter(|&&i| self.rows[i].checked && !self.rows[i].deleted)
             .fold((0, 0), |(n, f), &i| (n + 1, f + self.rows[i].c.freed));
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(format!("Đã chọn {n} thư mục · {} giải phóng thật", fmt_bytes(freed))).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(format!(
+                    "Đã chọn {n} thư mục · {} giải phóng thật",
+                    fmt_bytes(freed)
+                ))
+                .strong(),
+            );
             ui.checkbox(&mut self.permanent, "Xóa vĩnh viễn (không qua Thùng rác)");
             let can = n > 0 && !self.is_busy();
-            if ui.add_enabled(can, egui::Button::new("🗑 Xóa mục đã chọn...")).clicked() {
+            if icons::button_enabled(ui, can, Icon::Trash, "Xóa mục đã chọn...").clicked() {
                 self.confirm = true;
             }
         });
         ui.label(&self.status);
         ui.horizontal(|ui| {
-            ui.label("🔎");
+            icons::show(ui, Icon::Search, ui.visuals().weak_text_color());
             ui.add(
                 egui::TextEdit::singleline(&mut self.search)
                     .hint_text("Tìm theo tên hoặc đường dẫn (vd: acc-soft target)")
                     .desired_width(360.0),
             );
-            if !self.search.is_empty() && ui.small_button("✖").on_hover_text("Xóa ô tìm").clicked() {
+            if !self.search.is_empty() && icons::icon_button(ui, Icon::X, "Xóa ô tìm").clicked()
+            {
                 self.search.clear();
             }
             ui.label(format!("{} / {} thư mục", visible.len(), self.rows.len()));
@@ -286,14 +342,16 @@ impl ProjectTab {
             ui.label("Thư mục quét:");
             let mut remove = None;
             for (i, r) in self.roots.iter().enumerate() {
-                if ui.button(format!("{}  ✖", r.display())).on_hover_text("Bỏ thư mục này").clicked() {
+                let img = Icon::X.image(icons::SIZE, ui.visuals().text_color());
+                let btn = egui::Button::new((r.display().to_string(), img));
+                if ui.add(btn).on_hover_text("Bỏ thư mục này").clicked() {
                     remove = Some(i);
                 }
             }
             if let Some(i) = remove {
                 self.roots.remove(i);
             }
-            if ui.button("➕ Thêm...").clicked() {
+            if icons::button(ui, Icon::Plus, "Thêm...").clicked() {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {
                     if !self.roots.contains(&p) {
                         self.roots.push(p);
@@ -301,44 +359,58 @@ impl ProjectTab {
                 }
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             match self.busy {
                 Busy::Idle => {
-                    if ui.add_enabled(!self.roots.is_empty(), egui::Button::new("🔍 Quét")).clicked() {
+                    if icons::button_enabled(ui, !self.roots.is_empty(), Icon::Search, "Quét")
+                        .clicked()
+                    {
                         self.start_scan(ctx);
                     }
                 }
                 Busy::Scanning { dirs } => {
                     ui.spinner();
                     ui.label(format!("Đã duyệt {dirs} thư mục"));
-                    if ui.button("Hủy").clicked() {
+                    if icons::button(ui, Icon::Stop, "Hủy").clicked() {
                         self.cancel.store(true, Ordering::Relaxed);
                     }
                 }
                 Busy::Deleting { done, total } => {
-                    ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).desired_width(200.0).text(format!("{done}/{total}")));
-                    if ui.button("Dừng").clicked() {
+                    ui.add(
+                        egui::ProgressBar::new(done as f32 / total.max(1) as f32)
+                            .desired_width(200.0)
+                            .text(format!("{done}/{total}")),
+                    );
+                    if icons::button(ui, Icon::Stop, "Dừng").clicked() {
                         self.cancel.store(true, Ordering::Relaxed);
                     }
                 }
             }
             ui.separator();
             ui.label("Giải phóng ≥");
-            ui.add(egui::DragValue::new(&mut self.min_freed_mb).suffix(" MB").range(0..=1_000_000));
+            ui.add(
+                egui::DragValue::new(&mut self.min_freed_mb)
+                    .suffix(" MB")
+                    .range(0..=1_000_000),
+            );
             ui.label("Bỏ không ≥");
-            ui.add(egui::DragValue::new(&mut self.min_idle_days).suffix(" ngày").range(0..=10_000));
-            ui.menu_button("Preset", |ui| {
+            ui.add(
+                egui::DragValue::new(&mut self.min_idle_days)
+                    .suffix(" ngày")
+                    .range(0..=10_000),
+            );
+            ui.menu_image_text_button(icons::img(ui, Icon::Sliders), "Preset", |ui| {
                 for (p, on) in &mut self.presets {
                     ui.checkbox(on, p.name());
                 }
             });
-            if ui.button("Chọn tất cả").clicked() {
+            if icons::button(ui, Icon::CheckAll, "Chọn tất cả").clicked() {
                 for i in self.visible() {
                     let r = &mut self.rows[i];
                     r.checked = !r.deleted;
                 }
             }
-            if ui.button("Bỏ chọn").clicked() {
+            if icons::button(ui, Icon::Square, "Bỏ chọn").clicked() {
                 self.rows.iter_mut().for_each(|r| r.checked = false);
             }
         });
@@ -349,8 +421,14 @@ impl ProjectTab {
         let weak = ui.visuals().weak_text_color();
         let row_h = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
         let mut sort_clicks = vec![];
+        let sort = self.sort;
+        let text_c = ui.visuals().text_color();
         // Header checkbox: select / clear every visible row that is not deleted yet.
-        let selectable: Vec<usize> = visible.iter().copied().filter(|&i| !self.rows[i].deleted).collect();
+        let selectable: Vec<usize> = visible
+            .iter()
+            .copied()
+            .filter(|&i| !self.rows[i].deleted)
+            .collect();
         let n_checked = selectable.iter().filter(|&&i| self.rows[i].checked).count();
         let mut all = !selectable.is_empty() && n_checked == selectable.len();
         let some = n_checked > 0 && !all;
@@ -359,13 +437,13 @@ impl ProjectTab {
             .striped(true)
             .resizable(true)
             .column(Column::exact(24.0))
-            .column(Column::initial(420.0).at_least(120.0).clip(true))
-            .column(Column::initial(150.0))
+            .column(Column::remainder().at_least(160.0).clip(true))
+            .column(Column::initial(130.0).clip(true))
             .column(Column::initial(80.0))
             .column(Column::initial(80.0))
-            .column(Column::initial(60.0))
-            .column(Column::initial(110.0).clip(true))
-            .column(Column::remainder())
+            .column(Column::initial(64.0))
+            .column(Column::initial(100.0).clip(true))
+            .column(Column::exact(64.0))
             .header(row_h, |mut h| {
                 h.col(|ui| {
                     let cb = egui::Checkbox::without_text(&mut all).indeterminate(some);
@@ -385,7 +463,15 @@ impl ProjectTab {
                 ] {
                     h.col(|ui| match col {
                         Some(c) => {
-                            if ui.button(egui::RichText::new(label).strong()).clicked() {
+                            let text = egui::RichText::new(label).strong();
+                            let btn = if sort.0 == c {
+                                let chevron = if sort.1 { Icon::ChevronDown } else { Icon::ChevronUp };
+                                egui::Button::new((text, chevron.image(14.0, text_c)))
+                            } else {
+                                egui::Button::new(text)
+                            };
+                            let btn = btn.frame(false).wrap_mode(egui::TextWrapMode::Extend);
+                            if ui.add(btn).on_hover_text("Bấm để sắp xếp").clicked() {
                                 sort_clicks.push(c);
                             }
                         }
@@ -413,8 +499,11 @@ impl ProjectTab {
                     });
                     row.col(|ui| {
                         if r.c.tier == Tier::Risky {
-                            ui.label(egui::RichText::new(format!("⚠ {}", r.c.kind)).color(warn))
-                                .on_hover_text("Tên chung chung: chỉ nhận vì có .gitignore hoặc manifest (xem cột Lý do)");
+                            let tip = "Tên chung chung: chỉ nhận vì có .gitignore hoặc manifest (xem cột Lý do)";
+                            ui.horizontal(|ui| {
+                                icons::show(ui, Icon::Warning, warn).on_hover_text(tip);
+                                ui.label(egui::RichText::new(&r.c.kind).color(warn)).on_hover_text(tip);
+                            });
                         } else {
                             ui.label(&r.c.kind);
                         }
@@ -439,19 +528,19 @@ impl ProjectTab {
                         }
                     });
                     row.col(|ui| {
-                        let mut notes: Vec<String> = r
-                            .c
-                            .notes
-                            .iter()
-                            .map(|n| match n {
-                                Note::Hardlink => "hardlink: xóa gần như không giải phóng".to_string(),
-                                Note::Cloud => "file OneDrive/cloud".to_string(),
-                            })
-                            .collect();
-                        if let Some(e) = &r.error {
-                            notes.push(format!("lỗi: {e}"));
-                        }
-                        ui.add(egui::Label::new(notes.join("; ")).truncate());
+                        ui.horizontal(|ui| {
+                            for n in &r.c.notes {
+                                let (icon, tip) = match n {
+                                    Note::Hardlink => (Icon::Link, "hardlink: xóa gần như không giải phóng dung lượng"),
+                                    Note::Cloud => (Icon::Cloud, "file OneDrive/cloud: xóa gần như không giải phóng dung lượng"),
+                                };
+                                icons::show(ui, icon, text_c).on_hover_text(tip);
+                            }
+                            if let Some(e) = &r.error {
+                                icons::show(ui, Icon::CircleX, ui.visuals().error_fg_color);
+                                ui.add(egui::Label::new(format!("lỗi: {e}")).truncate());
+                            }
+                        });
                     });
                 });
             });
@@ -461,24 +550,49 @@ impl ProjectTab {
             }
         }
         for c in sort_clicks {
-            self.sort = if self.sort.0 == c { (c, !self.sort.1) } else { (c, true) };
+            self.sort = if self.sort.0 == c {
+                (c, !self.sort.1)
+            } else {
+                (c, true)
+            };
         }
     }
 
     fn confirm_dialog(&mut self, ctx: &egui::Context, visible: &[usize]) {
-        let mut picked: Vec<&Row> = visible.iter().map(|&i| &self.rows[i]).filter(|r| r.checked && !r.deleted).collect();
+        let mut picked: Vec<&Row> = visible
+            .iter()
+            .map(|&i| &self.rows[i])
+            .filter(|r| r.checked && !r.deleted)
+            .collect();
         picked.sort_by(|a, b| b.c.freed.cmp(&a.c.freed));
         let total: u64 = picked.iter().map(|r| r.c.freed).sum();
         let count = picked.len();
-        let top: Vec<String> = picked.iter().take(5).map(|r| format!("{}  ({})", plain_path(&r.c.path).display(), fmt_bytes(r.c.freed))).collect();
+        let top: Vec<String> = picked
+            .iter()
+            .take(5)
+            .map(|r| {
+                format!(
+                    "{}  ({})",
+                    plain_path(&r.c.path).display(),
+                    fmt_bytes(r.c.freed)
+                )
+            })
+            .collect();
         let mut go = false;
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
             ui.set_max_width(640.0);
             ui.heading("Xác nhận xóa");
-            ui.label(format!("{count} thư mục · {} giải phóng thật", fmt_bytes(total)));
+            ui.label(format!(
+                "{count} thư mục · {} giải phóng thật",
+                fmt_bytes(total)
+            ));
             if self.permanent {
-                ui.label(egui::RichText::new("XÓA VĨNH VIỄN: không khôi phục được.").color(ui.visuals().error_fg_color).strong());
+                ui.label(
+                    egui::RichText::new("XÓA VĨNH VIỄN: không khôi phục được.")
+                        .color(ui.visuals().error_fg_color)
+                        .strong(),
+                );
             } else {
                 ui.label("Chuyển vào Thùng rác (khôi phục được).");
             }
@@ -492,8 +606,12 @@ impl ProjectTab {
                 if ui.button("Hủy").clicked() {
                     close = true;
                 }
-                let label = if self.permanent { "Xóa vĩnh viễn" } else { "Chuyển vào Thùng rác" };
-                if ui.button(label).clicked() {
+                let label = if self.permanent {
+                    "Xóa vĩnh viễn"
+                } else {
+                    "Chuyển vào Thùng rác"
+                };
+                if icons::button(ui, Icon::Trash, label).clicked() {
                     go = true;
                 }
             });
