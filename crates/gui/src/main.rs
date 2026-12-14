@@ -74,8 +74,16 @@ fn setup_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
+/// Also the folder name under %APPDATA% where window state is stored.
+const APP_ID: &str = "dirsweep";
+
 fn main() -> eframe::Result {
+    // eframe saves size, position and maximized state on close (persistence feature) and
+    // restores them, clamped to the monitors. `centered` would override the saved position,
+    // so only center when nothing is saved yet.
+    let saved = eframe::storage_dir(APP_ID).is_some_and(|d| d.join("app.ron").exists());
     let options = eframe::NativeOptions {
+        centered: !saved,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1200.0, 760.0])
             .with_min_inner_size([720.0, 480.0])
@@ -83,7 +91,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "dirsweep",
+        APP_ID,
         options,
         Box::new(|cc| {
             egui_extras::install_image_loaders(&cc.egui_ctx);
