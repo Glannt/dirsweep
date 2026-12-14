@@ -1,0 +1,473 @@
+//! Project tab: scan roots, review candidates, delete the checked ones.
+
+use crate::ui_util::path_label;
+use dirsweep_core::delete::{DeleteEvent, DeleteMode, DeleteOptions, DeleteSummary, default_log_path, delete_all};
+use dirsweep_core::preset::default_presets;
+use dirsweep_core::util::{fmt_age, fmt_bytes, plain_path};
+use dirsweep_core::{Candidate, Event, Note, Preset, ScanOptions, Tier, scan};
+use eframe::egui;
+use egui_extras::{Column, TableBuilder};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
+use std::time::{Duration, SystemTime};
+
+const DAY: u64 = 86_400;
+/// Rows of projects active more recently than this start unchecked.
+const FRESH_DAYS: u64 = 30;
+
+enum Msg {
+    Scan(Event),
+    RootFailed(PathBuf, String),
+    ScanDone,
+    Deleted(DeleteEvent),
+    DeleteDone(DeleteSummary),
+}
+
+struct Row {
+    c: Candidate,
+    checked: bool,
+    deleted: bool,
+    error: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SortCol {
+    Path,
+    Kind,
+    Size,
+    Freed,
+    Idle,
+}
+
+enum Busy {
+    Idle,
+    Scanning { dirs: u64 },
+    Deleting { done: usize, total: usize },
+}
+
+pub struct ProjectTab {
+    roots: Vec<PathBuf>,
+    presets: Vec<(Preset, bool)>,
+    min_freed_mb: u64,
+    min_idle_days: u64,
+    rows: Vec<Row>,
+    index: HashMap<PathBuf, usize>,
+    sort: (SortCol, bool),
+    permanent: bool,
+    confirm: bool,
+    busy: Busy,
+    status: String,
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    cancel: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Default for ProjectTab {
+    fn default() -> Self {
+        let (tx, rx) = channel();
+        let defaults = default_presets();
+        let roots = [r"D:\WorkSpace"].iter().map(PathBuf::from).filter(|p| p.is_dir()).collect();
+        Self {
+            roots,
+            presets: Preset::ALL.iter().map(|&p| (p, defaults.contains(&p))).collect(),
+            min_freed_mb: 0,
+            min_idle_days: 0,
+            rows: vec![],
+            index: HashMap::new(),
+            sort: (SortCol::Freed, true),
+            permanent: false,
+            confirm: false,
+            busy: Busy::Idle,
+            status: "Chọn thư mục rồi bấm Quét.".into(),
+            tx,
+            rx,
+            cancel: Arc::new(AtomicBool::new(false)),
+            worker: None,
+        }
+    }
+}
+
+impl Drop for ProjectTab {
+    /// Closing the window mid-delete: stop between folders, let the log finish.
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+    }
+}
+
+impl ProjectTab {
+    fn is_busy(&self) -> bool {
+        !matches!(self.busy, Busy::Idle)
+    }
+
+    fn start_scan(&mut self, ctx: &egui::Context) {
+        self.rows.clear();
+        self.index.clear();
+        self.cancel = Arc::new(AtomicBool::new(false));
+        self.busy = Busy::Scanning { dirs: 0 };
+        self.status = "Đang quét...".into();
+        let opts = ScanOptions {
+            presets: self.presets.iter().filter(|(_, on)| *on).map(|(p, _)| *p).collect(),
+            measure: true,
+            ..Default::default()
+        };
+        let (roots, tx, cancel, ctx) = (self.roots.clone(), self.tx.clone(), self.cancel.clone(), ctx.clone());
+        self.worker = Some(std::thread::spawn(move || {
+            for root in roots {
+                let send = |e: Event| {
+                    let _ = tx.send(Msg::Scan(e));
+                    ctx.request_repaint();
+                };
+                if let Err(e) = scan(&root, &opts, &cancel, &send) {
+                    let _ = tx.send(Msg::RootFailed(root, format!("{e:#}")));
+                }
+            }
+            let _ = tx.send(Msg::ScanDone);
+            ctx.request_repaint();
+        }));
+    }
+
+    fn start_delete(&mut self, ctx: &egui::Context) {
+        let picked: Vec<Candidate> = self.visible().into_iter().filter(|&i| self.rows[i].checked).map(|i| self.rows[i].c.clone()).collect();
+        if picked.is_empty() {
+            return;
+        }
+        self.cancel = Arc::new(AtomicBool::new(false));
+        self.busy = Busy::Deleting { done: 0, total: picked.len() };
+        let opts = DeleteOptions {
+            jobs: 0,
+            mode: if self.permanent { DeleteMode::Permanent } else { DeleteMode::Trash },
+            log_path: default_log_path(SystemTime::now()),
+        };
+        let (tx, cancel, ctx) = (self.tx.clone(), self.cancel.clone(), ctx.clone());
+        self.worker = Some(std::thread::spawn(move || {
+            let send = |e: DeleteEvent| {
+                let _ = tx.send(Msg::Deleted(e));
+                ctx.request_repaint();
+            };
+            let summary = delete_all(&picked, &opts, &cancel, &send);
+            let _ = tx.send(Msg::DeleteDone(summary));
+            ctx.request_repaint();
+        }));
+    }
+
+    /// Drains worker messages. Called every frame.
+    pub fn poll(&mut self, _ctx: &egui::Context) {
+        while let Ok(msg) = self.rx.try_recv() {
+            match msg {
+                Msg::Scan(Event::Found(c)) => {
+                    let checked = c.idle_secs.is_some_and(|s| s >= FRESH_DAYS * DAY);
+                    self.index.insert(c.path.clone(), self.rows.len());
+                    self.rows.push(Row { c, checked, deleted: false, error: None });
+                }
+                Msg::Scan(Event::Measured { path, m }) => {
+                    if let Some(&i) = self.index.get(&path) {
+                        let row = &mut self.rows[i];
+                        row.c.apply(m);
+                        if row.c.notes.contains(&Note::Hardlink) {
+                            row.checked = false;
+                        }
+                    }
+                }
+                Msg::Scan(Event::Progress { dirs }) => self.busy = Busy::Scanning { dirs },
+                Msg::RootFailed(root, e) => self.status = format!("Lỗi {}: {e}", root.display()),
+                Msg::ScanDone => {
+                    self.busy = Busy::Idle;
+                    self.worker.take().map(JoinHandle::join);
+                    let total: u64 = self.rows.iter().map(|r| r.c.freed).sum();
+                    self.status = format!("Tìm thấy {} thư mục, tổng {} giải phóng được.", self.rows.len(), fmt_bytes(total));
+                }
+                Msg::Deleted(e) => {
+                    if let Busy::Deleting { done, .. } = &mut self.busy {
+                        *done += 1;
+                    }
+                    let (path, err) = match e {
+                        DeleteEvent::Deleted { path, .. } => (path, None),
+                        DeleteEvent::Failed { path, error } => (path, Some(error)),
+                    };
+                    if let Some(&i) = self.index.get(&path) {
+                        let row = &mut self.rows[i];
+                        row.deleted = err.is_none();
+                        row.checked = false;
+                        row.error = err;
+                    }
+                }
+                Msg::DeleteDone(s) => {
+                    self.busy = Busy::Idle;
+                    self.worker.take().map(JoinHandle::join);
+                    self.status = format!(
+                        "Đã xóa {} thư mục, giải phóng {}. Lỗi: {}.{}",
+                        s.deleted.len(),
+                        fmt_bytes(s.bytes_freed),
+                        s.failures.len(),
+                        s.log_path.map(|p| format!(" Log: {}", p.display())).unwrap_or_default()
+                    );
+                }
+            }
+        }
+    }
+
+    fn visible(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = (0..self.rows.len())
+            .filter(|&i| {
+                let c = &self.rows[i].c;
+                (!c.measured || c.freed >= self.min_freed_mb * 1024 * 1024)
+                    && (self.min_idle_days == 0 || c.idle_secs.is_some_and(|s| s >= self.min_idle_days * DAY))
+            })
+            .collect();
+        let (col, desc) = self.sort;
+        v.sort_by(|&a, &b| {
+            let (a, b) = (&self.rows[a].c, &self.rows[b].c);
+            let o = match col {
+                SortCol::Path => a.path.cmp(&b.path),
+                SortCol::Kind => a.kind.cmp(&b.kind),
+                SortCol::Size => a.bytes.cmp(&b.bytes),
+                SortCol::Freed => a.freed.cmp(&b.freed),
+                SortCol::Idle => a.idle_secs.cmp(&b.idle_secs),
+            };
+            if desc { o.reverse() } else { o }
+        });
+        v
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        self.toolbar(ui, &ctx);
+        ui.separator();
+        let visible = self.visible();
+        let (n, freed) = visible
+            .iter()
+            .filter(|&&i| self.rows[i].checked && !self.rows[i].deleted)
+            .fold((0, 0), |(n, f), &i| (n + 1, f + self.rows[i].c.freed));
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(format!("Đã chọn {n} thư mục · {} giải phóng thật", fmt_bytes(freed))).strong());
+            ui.checkbox(&mut self.permanent, "Xóa vĩnh viễn (không qua Thùng rác)");
+            let can = n > 0 && !self.is_busy();
+            if ui.add_enabled(can, egui::Button::new("🗑 Xóa mục đã chọn...")).clicked() {
+                self.confirm = true;
+            }
+        });
+        ui.label(&self.status);
+        ui.separator();
+        self.table(ui, &visible);
+        if self.confirm {
+            self.confirm_dialog(&ctx, &visible);
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Thư mục quét:");
+            let mut remove = None;
+            for (i, r) in self.roots.iter().enumerate() {
+                if ui.button(format!("{}  ✖", r.display())).on_hover_text("Bỏ thư mục này").clicked() {
+                    remove = Some(i);
+                }
+            }
+            if let Some(i) = remove {
+                self.roots.remove(i);
+            }
+            if ui.button("➕ Thêm...").clicked() {
+                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    if !self.roots.contains(&p) {
+                        self.roots.push(p);
+                    }
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            match self.busy {
+                Busy::Idle => {
+                    if ui.add_enabled(!self.roots.is_empty(), egui::Button::new("🔍 Quét")).clicked() {
+                        self.start_scan(ctx);
+                    }
+                }
+                Busy::Scanning { dirs } => {
+                    ui.spinner();
+                    ui.label(format!("Đã duyệt {dirs} thư mục"));
+                    if ui.button("Hủy").clicked() {
+                        self.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+                Busy::Deleting { done, total } => {
+                    ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).desired_width(200.0).text(format!("{done}/{total}")));
+                    if ui.button("Dừng").clicked() {
+                        self.cancel.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+            ui.separator();
+            ui.label("Giải phóng ≥");
+            ui.add(egui::DragValue::new(&mut self.min_freed_mb).suffix(" MB").range(0..=1_000_000));
+            ui.label("Bỏ không ≥");
+            ui.add(egui::DragValue::new(&mut self.min_idle_days).suffix(" ngày").range(0..=10_000));
+            ui.menu_button("Preset", |ui| {
+                for (p, on) in &mut self.presets {
+                    ui.checkbox(on, p.name());
+                }
+            });
+            if ui.button("Chọn tất cả").clicked() {
+                for i in self.visible() {
+                    let r = &mut self.rows[i];
+                    r.checked = !r.deleted;
+                }
+            }
+            if ui.button("Bỏ chọn").clicked() {
+                self.rows.iter_mut().for_each(|r| r.checked = false);
+            }
+        });
+    }
+
+    fn table(&mut self, ui: &mut egui::Ui, visible: &[usize]) {
+        let warn = ui.visuals().warn_fg_color;
+        let weak = ui.visuals().weak_text_color();
+        let row_h = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
+        let mut sort_clicks = vec![];
+        TableBuilder::new(ui)
+            .striped(true)
+            .resizable(true)
+            .column(Column::exact(24.0))
+            .column(Column::initial(420.0).at_least(120.0).clip(true))
+            .column(Column::initial(150.0))
+            .column(Column::initial(80.0))
+            .column(Column::initial(80.0))
+            .column(Column::initial(60.0))
+            .column(Column::initial(110.0).clip(true))
+            .column(Column::remainder())
+            .header(row_h, |mut h| {
+                h.col(|_| {});
+                for (label, col) in [
+                    ("Đường dẫn", Some(SortCol::Path)),
+                    ("Loại", Some(SortCol::Kind)),
+                    ("Dung lượng", Some(SortCol::Size)),
+                    ("Giải phóng", Some(SortCol::Freed)),
+                    ("Bỏ không", Some(SortCol::Idle)),
+                    ("Lý do", None),
+                    ("Ghi chú", None),
+                ] {
+                    h.col(|ui| match col {
+                        Some(c) => {
+                            if ui.button(egui::RichText::new(label).strong()).clicked() {
+                                sort_clicks.push(c);
+                            }
+                        }
+                        None => {
+                            ui.strong(label);
+                        }
+                    });
+                }
+            })
+            .body(|body| {
+                body.rows(row_h, visible.len(), |mut row| {
+                    let r = &mut self.rows[visible[row.index()]];
+                    row.col(|ui| {
+                        ui.add_enabled(!r.deleted, egui::Checkbox::without_text(&mut r.checked));
+                    });
+                    row.col(|ui| {
+                        let shown = r.c.path.strip_prefix(&r.c.root).unwrap_or(&r.c.path).display().to_string();
+                        let root_name = plain_path(&r.c.root).display().to_string();
+                        let shown = format!("{}\\{shown}", root_name.rsplit('\\').next().unwrap_or(&root_name));
+                        if r.deleted {
+                            ui.label(egui::RichText::new(format!("{shown} (đã xóa)")).strikethrough().color(weak));
+                        } else {
+                            path_label(ui, &shown, &r.c.path);
+                        }
+                    });
+                    row.col(|ui| {
+                        if r.c.tier == Tier::Risky {
+                            ui.label(egui::RichText::new(format!("⚠ {}", r.c.kind)).color(warn))
+                                .on_hover_text("Tên chung chung: chỉ nhận vì có .gitignore hoặc manifest (xem cột Lý do)");
+                        } else {
+                            ui.label(&r.c.kind);
+                        }
+                    });
+                    let measured = |v: String| if r.c.measured { v } else { "…".into() };
+                    row.col(|ui| {
+                        ui.label(measured(fmt_bytes(r.c.bytes)));
+                    });
+                    row.col(|ui| {
+                        ui.label(measured(fmt_bytes(r.c.freed)));
+                    });
+                    row.col(|ui| {
+                        ui.label(r.c.idle_secs.map_or("?".into(), |s| fmt_age(Duration::from_secs(s))));
+                    });
+                    row.col(|ui| {
+                        let why = r.c.why.as_deref().map(|w| {
+                            std::path::Path::new(w).file_name().map_or(w.to_string(), |f| f.to_string_lossy().into_owned())
+                        });
+                        let resp = ui.label(why.unwrap_or_else(|| "-".into()));
+                        if let Some(w) = &r.c.why {
+                            resp.on_hover_text(w);
+                        }
+                    });
+                    row.col(|ui| {
+                        let mut notes: Vec<String> = r
+                            .c
+                            .notes
+                            .iter()
+                            .map(|n| match n {
+                                Note::Hardlink => "hardlink: xóa gần như không giải phóng".to_string(),
+                                Note::Cloud => "file OneDrive/cloud".to_string(),
+                            })
+                            .collect();
+                        if let Some(e) = &r.error {
+                            notes.push(format!("lỗi: {e}"));
+                        }
+                        ui.add(egui::Label::new(notes.join("; ")).truncate());
+                    });
+                });
+            });
+        for c in sort_clicks {
+            self.sort = if self.sort.0 == c { (c, !self.sort.1) } else { (c, true) };
+        }
+    }
+
+    fn confirm_dialog(&mut self, ctx: &egui::Context, visible: &[usize]) {
+        let mut picked: Vec<&Row> = visible.iter().map(|&i| &self.rows[i]).filter(|r| r.checked && !r.deleted).collect();
+        picked.sort_by(|a, b| b.c.freed.cmp(&a.c.freed));
+        let total: u64 = picked.iter().map(|r| r.c.freed).sum();
+        let count = picked.len();
+        let top: Vec<String> = picked.iter().take(5).map(|r| format!("{}  ({})", plain_path(&r.c.path).display(), fmt_bytes(r.c.freed))).collect();
+        let mut go = false;
+        let mut close = false;
+        let modal = egui::Modal::new(egui::Id::unique("confirm-delete")).show(ctx, |ui| {
+            ui.set_max_width(640.0);
+            ui.heading("Xác nhận xóa");
+            ui.label(format!("{count} thư mục · {} giải phóng thật", fmt_bytes(total)));
+            if self.permanent {
+                ui.label(egui::RichText::new("XÓA VĨNH VIỄN: không khôi phục được.").color(ui.visuals().error_fg_color).strong());
+            } else {
+                ui.label("Chuyển vào Thùng rác (khôi phục được).");
+            }
+            ui.add_space(6.0);
+            ui.label("Lớn nhất:");
+            for t in &top {
+                ui.label(format!("• {t}"));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button("Hủy").clicked() {
+                    close = true;
+                }
+                let label = if self.permanent { "Xóa vĩnh viễn" } else { "Chuyển vào Thùng rác" };
+                if ui.button(label).clicked() {
+                    go = true;
+                }
+            });
+        });
+        if modal.should_close() || close {
+            self.confirm = false;
+        }
+        if go {
+            self.confirm = false;
+            self.start_delete(ctx);
+        }
+    }
+}
