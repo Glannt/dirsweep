@@ -4,6 +4,7 @@ use crate::icons::{self, Icon};
 use crate::ui_util::path_label;
 use dirsweep_core::delete::{
     DeleteEvent, DeleteMode, DeleteOptions, DeleteSummary, default_log_path, delete_all,
+    too_big_for_trash,
 };
 use dirsweep_core::preset::default_presets;
 use dirsweep_core::util::{fmt_age, fmt_bytes, plain_path};
@@ -567,6 +568,11 @@ impl ProjectTab {
         picked.sort_by(|a, b| b.c.freed.cmp(&a.c.freed));
         let total: u64 = picked.iter().map(|r| r.c.freed).sum();
         let count = picked.len();
+        // Recycle Bin capacity is cached per drive in core, so this is cheap every frame.
+        let too_big: Vec<(String, u64)> = too_big_for_trash(picked.iter().map(|r| &r.c))
+            .into_iter()
+            .map(|c| (plain_path(&c.path).display().to_string(), c.bytes))
+            .collect();
         let top: Vec<String> = picked
             .iter()
             .take(5)
@@ -595,6 +601,25 @@ impl ProjectTab {
                 );
             } else {
                 ui.label("Chuyển vào Thùng rác (khôi phục được).");
+            }
+            if !self.permanent && !too_big.is_empty() {
+                ui.add_space(6.0);
+                let warn = ui.visuals().warn_fg_color;
+                ui.horizontal_wrapped(|ui| {
+                    icons::show(ui, Icon::Warning, warn);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} thư mục lớn hơn sức chứa Thùng rác của ổ: sẽ KHÔNG bị xóa nếu không chọn xóa vĩnh viễn.",
+                            too_big.len()
+                        ))
+                        .color(warn)
+                        .strong(),
+                    );
+                });
+                for (p, b) in too_big.iter().take(5) {
+                    ui.label(format!("• {p}  ({})", fmt_bytes(*b)));
+                }
+                ui.checkbox(&mut self.permanent, "Xóa vĩnh viễn (không qua Thùng rác)");
             }
             ui.add_space(6.0);
             ui.label("Lớn nhất:");

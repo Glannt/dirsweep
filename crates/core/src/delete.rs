@@ -1,4 +1,4 @@
-//! Delete candidates: Recycle Bin by default, guard re-checked per item, every success logged.
+//! Delete candidates: Recycle Bin by default, guard re-checked per item, every result logged.
 
 use crate::Candidate;
 use crate::safety::PathGuard;
@@ -97,9 +97,51 @@ fn remove_permanent(path: &Path) -> Result<(), String> {
     Err(last)
 }
 
-fn remove_trash(path: &Path) -> Result<(), String> {
+fn remove_trash(path: &Path, bytes: u64) -> Result<(), String> {
     // trash 5.4 only recycles: an item too large for the Recycle Bin fails and stays in place.
+    // Say why up front instead of a vague shell error.
+    if let Some(cap) = recycle_capacity(path).filter(|&cap| bytes > cap) {
+        return Err(format!(
+            "larger than the Recycle Bin of this drive ({} > {}): use permanent delete",
+            fmt_bytes(bytes),
+            fmt_bytes(cap)
+        ));
+    }
     trash::delete(plain_path(path)).map_err(|e| e.to_string())
+}
+
+/// Max Recycle Bin size of the drive holding `path`, from the per-volume Explorer setting.
+/// `None` when it cannot be read; cached per drive (spawns `mountvol` once).
+pub fn recycle_capacity(path: &Path) -> Option<u64> {
+    static CACHE: Mutex<Option<HashMap<String, Option<u64>>>> = Mutex::new(None);
+    let plain = plain_path(path).display().to_string();
+    let drive = plain.get(..2).filter(|d| d.ends_with(':'))?.to_ascii_uppercase();
+    let mut cache = CACHE.lock().unwrap();
+    *cache
+        .get_or_insert_with(HashMap::new)
+        .entry(drive.clone())
+        .or_insert_with(|| read_capacity(&drive))
+}
+
+fn read_capacity(drive: &str) -> Option<u64> {
+    let out = crate::util::command("mountvol").arg(format!("{drive}\\")).arg("/L").output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let guid = text.split('{').nth(1)?.split('}').next()?;
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(format!(
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{{{guid}}}"
+        ))
+        .ok()?;
+    let mb: u32 = key.get_value("MaxCapacity").ok()?;
+    Some(u64::from(mb) * 1024 * 1024)
+}
+
+/// Candidates that the Recycle Bin of their drive cannot hold (by on-disk size).
+pub fn too_big_for_trash<'a>(cands: impl IntoIterator<Item = &'a Candidate>) -> Vec<&'a Candidate> {
+    cands
+        .into_iter()
+        .filter(|c| recycle_capacity(&c.path).is_some_and(|cap| c.bytes > cap))
+        .collect()
 }
 
 pub fn delete_all(
@@ -132,7 +174,7 @@ pub fn delete_all(
                 .map_err(Clone::clone)
                 .and_then(|g| g.check_for_delete(&c.path))
                 .and_then(|p| match opts.mode {
-                    DeleteMode::Trash => remove_trash(&p),
+                    DeleteMode::Trash => remove_trash(&p, c.bytes),
                     DeleteMode::Permanent => remove_permanent(&p),
                 });
             match result {
@@ -151,6 +193,17 @@ pub fn delete_all(
                     deleted.lock().unwrap().push((c.path.clone(), c.freed));
                 }
                 Err(error) => {
+                    if let Some(f) = &log {
+                        let line = format!(
+                            "{}\tFAILED-{}\t{}\t{}\t{}\n",
+                            utc_stamp(SystemTime::now()),
+                            mode_name,
+                            fmt_bytes(c.freed),
+                            plain_path(&c.path).display(),
+                            error.replace(['\n', '\r'], " ")
+                        );
+                        let _ = f.lock().unwrap().write_all(line.as_bytes());
+                    }
                     on(DeleteEvent::Failed { path: c.path.clone(), error: error.clone() });
                     failures.lock().unwrap().push((c.path.clone(), error));
                 }

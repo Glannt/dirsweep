@@ -1,7 +1,7 @@
 //! `dirsweep scan|clean` — CLI over dirsweep-core.
 
 use clap::{Args, Parser, Subcommand};
-use dirsweep_core::delete::{DeleteMode, DeleteOptions, default_log_path, delete_all};
+use dirsweep_core::delete::{DeleteMode, DeleteOptions, default_log_path, delete_all, too_big_for_trash};
 use dirsweep_core::report::{Report, build, render_json, render_table};
 use dirsweep_core::util::{fmt_bytes, plain_path};
 use dirsweep_core::{Event, ScanOptions, preset::presets_from_csv, scan};
@@ -195,6 +195,15 @@ fn run(cli: Cli) -> u8 {
     if !yes {
         if !common.json {
             println!("DRY RUN - add --yes to delete (Recycle Bin by default, --permanent to skip it)");
+            if !permanent {
+                let big = too_big_for_trash(reports.iter().flat_map(|r| &r.candidates));
+                if !big.is_empty() {
+                    println!("WARNING: {} folders are larger than their drive's Recycle Bin and will fail without --permanent:", big.len());
+                    for c in big {
+                        println!("  {} ({})", plain_path(&c.path).display(), fmt_bytes(c.bytes));
+                    }
+                }
+            }
         }
         return EXIT_OK;
     }
