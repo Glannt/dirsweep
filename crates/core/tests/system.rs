@@ -79,9 +79,9 @@ fn which_uses_pathext() {
 fn rustup_keeps_default_and_pinned() {
     let d = tmp();
     for t in ["stable-x86_64-pc-windows-msvc", "1.100.0-x86_64-pc-windows-msvc", "nightly-x86_64-pc-windows-msvc"] {
-        std::fs::create_dir_all(d.path().join(t)).unwrap();
+        std::fs::create_dir_all(d.path().join("toolchains").join(t)).unwrap();
     }
-    let s = rustup_suggestions(d.path(), Some("stable"), &["1.100.0".into()]);
+    let s = rustup_suggestions(&d.path().join("toolchains"), Some("stable"), &["1.100.0".into()]);
     assert_eq!(s, vec!["nightly-x86_64-pc-windows-msvc"]);
 }
 

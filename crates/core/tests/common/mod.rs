@@ -8,8 +8,11 @@ use dirsweep_core::{Event, Preset, ScanOptions, ScanResult, scan};
 use tempfile::TempDir;
 
 /// Under the target dir: `%TEMP%` lives in AppData, which the guard refuses.
+/// Each one is its own empty git repo, so dirsweep's own `.gitignore` (`/target`) does not leak in.
 pub fn tmp() -> TempDir {
-    tempfile::Builder::new().prefix("ds").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+    let d = tempfile::Builder::new().prefix("ds").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    git(d.path(), &["init", "-q"]);
+    d
 }
 
 pub fn write(root: &Path, rel: &str, content: &str) {

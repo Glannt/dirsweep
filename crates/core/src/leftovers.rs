@@ -63,7 +63,13 @@ const IGNORE: &[&str] = &[
     "docker",
     "dirsweep",
     "common",
+    // Deleting these breaks other software: installer repair/uninstall, WSL distro disks.
+    "packagecache",
+    "wsl",
 ];
+
+/// A "duplicate" still in use is a companion folder of a live app, not a leftover.
+const DUPLICATE_MIN_IDLE: Duration = Duration::from_secs(30 * 86_400);
 
 #[derive(Clone, Debug)]
 pub struct DirInfo {
@@ -135,7 +141,10 @@ pub fn find(dirs: &[DirInfo], apps: &[InstalledApp], now: SystemTime, min_idle: 
             }
             let (na, nb) = (normalize(&a.name), normalize(&b.name));
             let (short, long) = if na.len() <= nb.len() { (&na, &nb) } else { (&nb, &na) };
-            if short.len() >= 5 && long.starts_with(short.as_str()) {
+            let already = out.iter().any(|l| l.path == b.path);
+            let stale = idle(b).is_some_and(|i| i >= DUPLICATE_MIN_IDLE);
+            let ignored = IGNORE.contains(&na.as_str()) || IGNORE.contains(&nb.as_str());
+            if short.len() >= 5 && long.starts_with(short.as_str()) && stale && !already && !ignored {
                 out.push(Leftover {
                     path: b.path.clone(),
                     idle_secs: idle(b).map(|i| i.as_secs()),

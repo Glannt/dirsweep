@@ -58,13 +58,14 @@ impl GitCtx {
         g
     }
 
-    /// True when `path` (a directory) is ignored by any `.gitignore` between it and `repo`.
-    /// Deeper files win, as in git.
+    /// True when a `.gitignore` between `path` and `repo` has a pattern for `path` itself.
+    /// Deeper files win, as in git. A pattern that only ignores a parent does not count: it
+    /// would vouch for every hand-written `build/` inside an ignored folder.
     pub fn is_ignored(&self, repo: &Path, path: &Path) -> bool {
         let Some(parent) = path.parent() else { return false };
         for d in parent.ancestors().take_while(|d| d.starts_with(repo)) {
             let Ok(rel) = path.strip_prefix(d) else { continue };
-            match self.gitignore_at(d, repo).matched_path_or_any_parents(rel, true) {
+            match self.gitignore_at(d, repo).matched(rel, true) {
                 IgnoreMatch::Ignore(_) => return true,
                 IgnoreMatch::Whitelist(_) => return false,
                 IgnoreMatch::None => {}
@@ -89,10 +90,8 @@ impl GitCtx {
     }
 }
 
-/// Last activity of a repo: mtime of `.git/logs/HEAD` (commit, checkout, pull), else `.git/HEAD`.
+/// Last activity of a repo: mtime of `.git/logs/HEAD` (commit, checkout, pull, clone).
+/// `None` for a repo with no history yet, so the caller falls back to file times.
 pub fn last_activity(repo: &Path) -> Option<SystemTime> {
-    let git = repo.join(".git");
-    [git.join("logs").join("HEAD"), git.join("HEAD")]
-        .iter()
-        .find_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+    std::fs::metadata(repo.join(".git").join("logs").join("HEAD")).and_then(|m| m.modified()).ok()
 }

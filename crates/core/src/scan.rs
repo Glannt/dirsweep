@@ -87,7 +87,7 @@ impl Ctx<'_> {
                 let project = man.parent().unwrap_or(&parent).to_path_buf();
                 // pyvenv.cfg lives inside the venv; the project is the venv's parent.
                 let project = if project == path { parent } else { project };
-                Ok((Some(man.to_string_lossy().into_owned()), project))
+                Ok((Some(crate::util::plain_path(&man).to_string_lossy().into_owned()), project))
             }
             None => Err(SkipReason::NoManifest),
         }

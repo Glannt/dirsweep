@@ -45,10 +45,26 @@ fn install_location_counts_as_match() {
 }
 
 #[test]
-fn name_variants_are_duplicates() {
-    let r = go(&[dir("Antigravity IDE", 1), dir("antigravity", 1)], &[app("Antigravity")]);
+fn stale_name_variants_are_duplicates() {
+    let r = go(&[dir("Antigravity IDE", 1), dir("antigravity", 120)], &[app("Antigravity")]);
     assert_eq!(r.len(), 1);
     assert!(matches!(&r[0].reason, LeftoverReason::LikelyDuplicateOf(p) if p.ends_with("Antigravity IDE")));
+}
+
+#[test]
+fn recently_used_variant_is_not_a_duplicate() {
+    assert!(go(&[dir("Claude", 0), dir("Claude-Data", 0)], &[app("Claude")]).is_empty());
+}
+
+#[test]
+fn no_double_row_for_flagged_duplicate() {
+    let r = go(&[dir("ms-playwright", 1), dir("ms-playwright-go", 200)], &[]);
+    assert_eq!(r.len(), 1, "{r:?}");
+}
+
+#[test]
+fn installer_cache_and_wsl_are_ignored() {
+    assert!(go(&[dir("Package Cache", 400), dir("wsl", 400)], &[]).is_empty());
 }
 
 #[test]

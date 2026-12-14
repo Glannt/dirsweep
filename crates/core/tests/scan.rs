@@ -155,6 +155,24 @@ fn ignored_build_dir_is_candidate_even_without_manifest() {
 }
 
 #[test]
+fn ignored_parent_does_not_vouch_for_build_inside() {
+    let d = tmp();
+    write(d.path(), ".gitignore", "/vendor-copy\n");
+    write(d.path(), "vendor-copy/lib/build/handwritten.js", "x");
+    let r = run(d.path(), &opts());
+    assert!(r.candidates.is_empty(), "{:?}", rels(&r));
+}
+
+#[test]
+fn nested_gitignore_pattern_vouches() {
+    let d = tmp();
+    write(d.path(), "pkg/.gitignore", "dist\n");
+    write(d.path(), "pkg/dist/out.js", "x");
+    let r = run(d.path(), &opts());
+    assert_eq!(r.candidates[0].why.as_deref(), Some(".gitignore"));
+}
+
+#[test]
 fn idle_uses_last_commit_not_node_modules_mtime() {
     let d = tmp();
     write(d.path(), "package.json", "{}");
