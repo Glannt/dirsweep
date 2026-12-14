@@ -38,6 +38,35 @@ enum Cmd {
         #[arg(long)]
         permanent: bool,
     },
+    /// List temp and global dev caches with sizes and the cleanup each would run. Read-only.
+    System,
+    /// List AppData folders that match no installed program. Read-only.
+    Leftovers,
+}
+
+fn list_system() -> u8 {
+    use dirsweep_core::system::{Env, items, measure_items};
+    let mut its = items(&Env::from_os());
+    measure_items(&mut its);
+    for it in &its {
+        let size = match (it.exists, it.bytes) {
+            (false, _) => "-".to_string(),
+            (true, b) => fmt_bytes(b.unwrap_or(0)),
+        };
+        let ready = if it.runnable() { "" } else { "  [not runnable]" };
+        println!("{:<34} {:>10}  {}{ready}", it.label, size, it.describe());
+    }
+    EXIT_OK
+}
+
+fn list_leftovers() -> u8 {
+    use dirsweep_core::leftovers::{default_parents, find, installed_apps, list_dirs};
+    let found = find(&list_dirs(&default_parents()), &installed_apps(), SystemTime::now(), Duration::from_secs(90 * 86_400));
+    for l in &found {
+        let idle = l.idle_secs.map_or("?".into(), |s| format!("{}d", s / 86_400));
+        println!("{:>6}  {}  {:?}", idle, plain_path(&l.path).display(), l.reason);
+    }
+    if found.is_empty() { EXIT_EMPTY } else { EXIT_OK }
 }
 
 #[derive(Args)]
@@ -112,6 +141,8 @@ fn run(cli: Cli) -> u8 {
     let (common, delete) = match cli.cmd {
         Cmd::Scan(c) => (c, None),
         Cmd::Clean { common, yes, permanent } => (common, Some((yes, permanent))),
+        Cmd::System => return list_system(),
+        Cmd::Leftovers => return list_leftovers(),
     };
     let presets = match presets_from_csv(common.preset.as_deref()) {
         Ok(p) => p,
