@@ -29,6 +29,8 @@ enum Msg {
 
 struct Row {
     c: Candidate,
+    /// Lowercase path + kind, for the search box.
+    key: String,
     checked: bool,
     deleted: bool,
     error: Option<String>,
@@ -54,6 +56,7 @@ pub struct ProjectTab {
     presets: Vec<(Preset, bool)>,
     min_freed_mb: u64,
     min_idle_days: u64,
+    search: String,
     rows: Vec<Row>,
     index: HashMap<PathBuf, usize>,
     sort: (SortCol, bool),
@@ -77,6 +80,7 @@ impl Default for ProjectTab {
             presets: Preset::ALL.iter().map(|&p| (p, defaults.contains(&p))).collect(),
             min_freed_mb: 0,
             min_idle_days: 0,
+            search: String::new(),
             rows: vec![],
             index: HashMap::new(),
             sort: (SortCol::Freed, true),
@@ -165,7 +169,8 @@ impl ProjectTab {
                 Msg::Scan(Event::Found(c)) => {
                     let checked = c.idle_secs.is_some_and(|s| s >= FRESH_DAYS * DAY);
                     self.index.insert(c.path.clone(), self.rows.len());
-                    self.rows.push(Row { c, checked, deleted: false, error: None });
+                    let key = format!("{} {}", plain_path(&c.path).display(), c.kind).to_lowercase();
+                    self.rows.push(Row { c, key, checked, deleted: false, error: None });
                 }
                 Msg::Scan(Event::Measured { path, m }) => {
                     if let Some(&i) = self.index.get(&path) {
@@ -215,10 +220,12 @@ impl ProjectTab {
     }
 
     fn visible(&self) -> Vec<usize> {
+        let query = self.search.trim().to_lowercase();
         let mut v: Vec<usize> = (0..self.rows.len())
             .filter(|&i| {
                 let c = &self.rows[i].c;
-                (!c.measured || c.freed >= self.min_freed_mb * 1024 * 1024)
+                (query.is_empty() || query.split_whitespace().all(|w| self.rows[i].key.contains(w)))
+                    && (!c.measured || c.freed >= self.min_freed_mb * 1024 * 1024)
                     && (self.min_idle_days == 0 || c.idle_secs.is_some_and(|s| s >= self.min_idle_days * DAY))
             })
             .collect();
@@ -255,6 +262,18 @@ impl ProjectTab {
             }
         });
         ui.label(&self.status);
+        ui.horizontal(|ui| {
+            ui.label("🔎");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.search)
+                    .hint_text("Tìm theo tên hoặc đường dẫn (vd: acc-soft target)")
+                    .desired_width(360.0),
+            );
+            if !self.search.is_empty() && ui.small_button("✖").on_hover_text("Xóa ô tìm").clicked() {
+                self.search.clear();
+            }
+            ui.label(format!("{} / {} thư mục", visible.len(), self.rows.len()));
+        });
         ui.separator();
         self.table(ui, &visible);
         if self.confirm {
@@ -330,6 +349,12 @@ impl ProjectTab {
         let weak = ui.visuals().weak_text_color();
         let row_h = ui.text_style_height(&egui::TextStyle::Body) + 6.0;
         let mut sort_clicks = vec![];
+        // Header checkbox: select / clear every visible row that is not deleted yet.
+        let selectable: Vec<usize> = visible.iter().copied().filter(|&i| !self.rows[i].deleted).collect();
+        let n_checked = selectable.iter().filter(|&&i| self.rows[i].checked).count();
+        let mut all = !selectable.is_empty() && n_checked == selectable.len();
+        let some = n_checked > 0 && !all;
+        let mut toggled = false;
         TableBuilder::new(ui)
             .striped(true)
             .resizable(true)
@@ -342,7 +367,13 @@ impl ProjectTab {
             .column(Column::initial(110.0).clip(true))
             .column(Column::remainder())
             .header(row_h, |mut h| {
-                h.col(|_| {});
+                h.col(|ui| {
+                    let cb = egui::Checkbox::without_text(&mut all).indeterminate(some);
+                    toggled = ui
+                        .add_enabled(!selectable.is_empty(), cb)
+                        .on_hover_text("Chọn / bỏ chọn tất cả dòng đang hiện")
+                        .changed();
+                });
                 for (label, col) in [
                     ("Đường dẫn", Some(SortCol::Path)),
                     ("Loại", Some(SortCol::Kind)),
@@ -424,6 +455,11 @@ impl ProjectTab {
                     });
                 });
             });
+        if toggled {
+            for &i in &selectable {
+                self.rows[i].checked = all;
+            }
+        }
         for c in sort_clicks {
             self.sort = if self.sort.0 == c { (c, !self.sort.1) } else { (c, true) };
         }
