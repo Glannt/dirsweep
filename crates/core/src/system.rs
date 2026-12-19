@@ -348,13 +348,19 @@ pub fn items(env: &Env) -> Vec<Item> {
     }
     let disks = wsl_disks(&env.wsl_bases);
     if !disks.is_empty() {
+        // diskpart ships with every edition; Optimize-VHD needs Hyper-V (not on Windows Home).
         let cmds: Vec<_> = disks
             .iter()
-            .map(|p| format!("Optimize-VHD -Path '{}' -Mode Full", p.display()))
+            .map(|p| {
+                format!(
+                    "select vdisk file=\"{}\" / attach vdisk readonly / compact vdisk / detach vdisk",
+                    p.display()
+                )
+            })
             .collect();
         let advice = format!(
-            "Docker: chạy docker system prune trước. Rồi wsl --shutdown, mở PowerShell quyền admin (cần Hyper-V): {}. Hoặc để WSL tự thu gọn: wsl --manage <tên distro> --set-sparse true",
-            cmds.join(" ; ")
+            "Docker: chạy docker system prune rồi thoát Docker Desktop. Chạy wsl --shutdown. Mở terminal quyền admin, gõ diskpart, rồi lần lượt: {} / exit. Hoặc để WSL tự thu gọn: wsl --manage <tên distro> --set-sparse true",
+            cmds.join(" / ")
         );
         push(
             "wsl-vhdx",
