@@ -10,7 +10,7 @@
   (bin `dirsweep-gui`).
 
 ## Structure
-- `crates/core`: scan (parallel walker, presets, git/manifest vouching), size, safety
+- `crates/core`: scan (parallel walker, presets, git/manifest vouching), size, usage (disk usage view), safety
   (PathGuard), delete, report, system caches, leftovers. No UI code.
 - `crates/cli`, `crates/gui`: frontends; depend on core only.
 - `docs/spec.md`, `docs/plan.md`, `docs/architecture-review.md` (phases vs Czkawka).

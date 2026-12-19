@@ -15,6 +15,8 @@ pub struct Env {
     pub home: Option<PathBuf>,
     pub path: Option<OsString>,
     pub pathext: Option<OsString>,
+    /// WSL distro folders (`BasePath` under HKCU\...\Lxss).
+    pub wsl_bases: Vec<PathBuf>,
 }
 
 impl Env {
@@ -26,6 +28,7 @@ impl Env {
             home: env_path("USERPROFILE"),
             path: std::env::var_os("PATH"),
             pathext: std::env::var_os("PATHEXT"),
+            wsl_bases: wsl_base_paths(),
         }
     }
 }
@@ -343,6 +346,24 @@ pub fn items(env: &Env) -> Vec<Item> {
             Action::SuggestOnly(advice),
         );
     }
+    let disks = wsl_disks(&env.wsl_bases);
+    if !disks.is_empty() {
+        let cmds: Vec<_> = disks
+            .iter()
+            .map(|p| format!("Optimize-VHD -Path '{}' -Mode Full", p.display()))
+            .collect();
+        let advice = format!(
+            "Docker: chạy docker system prune trước. Rồi wsl --shutdown, mở PowerShell quyền admin (cần Hyper-V): {}. Hoặc để WSL tự thu gọn: wsl --manage <tên distro> --set-sparse true",
+            cmds.join(" ; ")
+        );
+        push(
+            "wsl-vhdx",
+            "Ổ đĩa ảo WSL/Docker (.vhdx)",
+            "Không tự nhỏ lại khi xóa dữ liệu bên trong. Chỉ gợi ý, không chạy gì",
+            disks,
+            Action::SuggestOnly(advice),
+        );
+    }
     push(
         "storagesense",
         "Windows Update, C:\\Windows\\Temp",
@@ -350,6 +371,47 @@ pub fn items(env: &Env) -> Vec<Item> {
         vec![],
         Action::OpenUri("ms-settings:storagesense"),
     );
+    v
+}
+
+/// Distro folders registered with WSL for the current user.
+fn wsl_base_paths() -> Vec<PathBuf> {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+    let Ok(lxss) = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Lxss")
+    else {
+        return vec![];
+    };
+    lxss.enum_keys()
+        .flatten()
+        .filter_map(|k| {
+            lxss.open_subkey(k)
+                .ok()?
+                .get_value::<String, _>("BasePath")
+                .ok()
+        })
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// `*.vhdx` in each distro folder and in its sibling `disk` folder, where Docker Desktop
+/// keeps `docker_data.vhdx` next to its `main` distro.
+pub fn wsl_disks(bases: &[PathBuf]) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = bases
+        .iter()
+        .flat_map(|b| [Some(b.clone()), b.parent().map(|p| p.join("disk"))])
+        .flatten()
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flat_map(|rd| rd.flatten().map(|e| e.path()))
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("vhdx"))
+                && p.is_file()
+        })
+        .collect();
+    v.sort();
+    v.dedup();
     v
 }
 
@@ -361,7 +423,10 @@ pub fn measure_items(items: &mut [Item]) {
                 it.paths
                     .iter()
                     .filter(|p| !is_link(p))
-                    .map(|p| measure(p, false).bytes)
+                    .map(|p| match std::fs::metadata(p) {
+                        Ok(md) if md.is_file() => md.len(),
+                        _ => measure(p, false).bytes,
+                    })
                     .sum(),
             );
         }

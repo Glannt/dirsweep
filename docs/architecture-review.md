@@ -95,6 +95,9 @@ Tiêu chí xong: CPU khi rảnh 0%, không I/O đĩa lúc mở app, RAM private 
 30 MB, toàn bộ test pass.
 
 ### Giai đoạn 2: trả lời "vì sao ổ còn đầy"
+Trạng thái (2026-12-19): đã làm cả 2 mục. Tab "Dung lượng ổ" dùng `core::usage`. Mục vhdx tìm
+đĩa ảo theo registry `Lxss` và thư mục `disk` nằm cạnh (Docker Desktop).
+
 1. Tab Dung lượng ổ đĩa: chọn ổ hoặc thư mục, liệt kê con trực tiếp theo dung lượng, bấm để đi
    sâu. Mỗi cấp chỉ đo khi người dùng mở, dùng lại `size::measure`, có nút dừng.
    Chỉ đọc, không có nút xóa ở tab này.

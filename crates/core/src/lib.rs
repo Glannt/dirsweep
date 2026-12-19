@@ -10,6 +10,7 @@ pub mod safety;
 pub mod scan;
 pub mod size;
 pub mod system;
+pub mod usage;
 pub mod util;
 
 use serde::Serialize;

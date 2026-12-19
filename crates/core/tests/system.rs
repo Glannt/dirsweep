@@ -13,6 +13,7 @@ fn env(root: &std::path::Path) -> Env {
         home: Some(root.join("home")),
         path: Some(root.join("bin").into_os_string()),
         pathext: Some(".EXE;.CMD".into()),
+        wsl_bases: vec![],
     }
 }
 
@@ -174,4 +175,53 @@ fn playwright_keeps_newest_build() {
         pw.paths,
         vec![d.path().join("local/ms-playwright/chromium-1140")]
     );
+}
+
+#[test]
+fn wsl_disks_finds_distro_and_docker_disk_vhdx() {
+    use dirsweep_core::system::wsl_disks;
+    let d = tmp();
+    write(d.path(), "Ubuntu/ext4.vhdx", "x");
+    write(d.path(), "Ubuntu/notes.txt", "x");
+    write(d.path(), "DockerDesktopWSL/main/ext4.vhdx", "x");
+    write(d.path(), "DockerDesktopWSL/disk/docker_data.vhdx", "x");
+    let bases = [
+        d.path().join("Ubuntu"),
+        d.path().join("DockerDesktopWSL/main"),
+    ];
+    let names: Vec<_> = wsl_disks(&bases)
+        .iter()
+        .map(|p| {
+            p.strip_prefix(d.path())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "DockerDesktopWSL/disk/docker_data.vhdx",
+            "DockerDesktopWSL/main/ext4.vhdx",
+            "Ubuntu/ext4.vhdx"
+        ]
+    );
+}
+
+#[test]
+fn vhdx_item_is_suggest_only_and_measured_by_file_size() {
+    use dirsweep_core::system::{Action, items, measure_items};
+    let d = tmp();
+    write(d.path(), "Ubuntu/ext4.vhdx", "12345");
+    let mut e = env(d.path());
+    e.wsl_bases = vec![d.path().join("Ubuntu")];
+    let mut its: Vec<_> = items(&e)
+        .into_iter()
+        .filter(|i| i.id == "wsl-vhdx")
+        .collect();
+    assert_eq!(its.len(), 1);
+    assert!(matches!(its[0].action, Action::SuggestOnly(_)));
+    assert!(!its[0].runnable());
+    measure_items(&mut its);
+    assert_eq!(its[0].bytes, Some(5));
 }

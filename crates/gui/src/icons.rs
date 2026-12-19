@@ -38,6 +38,7 @@ icons! {
     CircleX => "circle-x",
     Link => "link",
     Cloud => "cloud",
+    HardDrive => "hard-drive",
 }
 
 /// Lucide draws with `currentColor`, which resvg renders black. Make it white once, so

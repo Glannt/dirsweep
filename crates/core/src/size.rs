@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
 const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -43,10 +44,18 @@ fn link_info(path: &Path) -> Option<(u64, (u64, u64))> {
 /// shortcut: a file with links > 1 counts as not freed even when every link lives inside this
 /// candidate; exact accounting needs a link census across the whole volume.
 pub fn measure(path: &Path, count_links: bool) -> Measured {
+    measure_until(path, count_links, &AtomicBool::new(false))
+}
+
+/// Like [`measure`], but stops between directories once `cancel` is set (result is partial).
+pub fn measure_until(path: &Path, count_links: bool, cancel: &AtomicBool) -> Measured {
     let mut m = Measured::default();
     let mut seen = HashSet::new();
     let mut stack: Vec<PathBuf> = vec![path.to_path_buf()];
     while let Some(dir) = stack.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
         let Ok(rd) = std::fs::read_dir(&dir) else {
             continue;
         };

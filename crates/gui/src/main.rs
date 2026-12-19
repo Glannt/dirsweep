@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
-//! dirsweep GUI: Project / System / Leftovers tabs over dirsweep-core.
+//! dirsweep GUI: Project / System / Leftovers / Disk usage tabs over dirsweep-core.
 
+mod disk_tab;
 mod icons;
 mod leftovers_tab;
 mod project_tab;
@@ -15,6 +16,7 @@ enum Tab {
     Project,
     System,
     Leftovers,
+    Disk,
 }
 
 struct App {
@@ -22,6 +24,7 @@ struct App {
     project: project_tab::ProjectTab,
     system: system_tab::SystemTab,
     leftovers: leftovers_tab::LeftoversTab,
+    disk: disk_tab::DiskTab,
 }
 
 impl eframe::App for App {
@@ -33,6 +36,7 @@ impl eframe::App for App {
                     (Tab::Project, Icon::Folder, "Project"),
                     (Tab::System, Icon::Sparkles, "Hệ thống"),
                     (Tab::Leftovers, Icon::PackageSearch, "App sót lại"),
+                    (Tab::Disk, Icon::HardDrive, "Dung lượng ổ"),
                 ] {
                     let selected = self.tab == tab;
                     let img = icons::img(ui, icon);
@@ -50,11 +54,13 @@ impl eframe::App for App {
             Tab::Project => self.project.ui(ui),
             Tab::System => self.system.ui(ui),
             Tab::Leftovers => self.leftovers.ui(ui),
+            Tab::Disk => self.disk.ui(ui),
         });
         // Workers deliver events between frames; keep draining them in every tab.
         self.project.poll(ui.ctx());
         self.system.poll();
         self.leftovers.poll();
+        self.disk.poll();
     }
 }
 
@@ -101,6 +107,7 @@ fn main() -> eframe::Result {
                 project: project_tab::ProjectTab::default(),
                 system: system_tab::SystemTab::new(cc.egui_ctx.clone()),
                 leftovers: leftovers_tab::LeftoversTab::new(cc.egui_ctx.clone()),
+                disk: disk_tab::DiskTab::new(cc.egui_ctx.clone()),
             }))
         }),
     )
