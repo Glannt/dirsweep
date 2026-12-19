@@ -68,6 +68,7 @@ pub struct ProjectTab {
     confirm: bool,
     busy: Busy,
     status: String,
+    scan_errors: Vec<String>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
     cancel: Arc<AtomicBool>,
@@ -99,6 +100,7 @@ impl Default for ProjectTab {
             confirm: false,
             busy: Busy::Idle,
             status: "Chọn thư mục rồi bấm Quét.".into(),
+            scan_errors: vec![],
             tx,
             rx,
             cancel: Arc::new(AtomicBool::new(false)),
@@ -125,6 +127,7 @@ impl ProjectTab {
     fn start_scan(&mut self, ctx: &egui::Context) {
         self.rows.clear();
         self.index.clear();
+        self.scan_errors.clear();
         self.cancel = Arc::new(AtomicBool::new(false));
         self.busy = Busy::Scanning { dirs: 0 };
         self.status = "Đang quét...".into();
@@ -222,16 +225,16 @@ impl ProjectTab {
                     }
                 }
                 Msg::Scan(Event::Progress { dirs }) => self.busy = Busy::Scanning { dirs },
-                Msg::RootFailed(root, e) => self.status = format!("Lỗi {}: {e}", root.display()),
+                Msg::RootFailed(root, e) => {
+                    self.status = format!("Lỗi {}: {e}", root.display());
+                    self.scan_errors.push(self.status.clone());
+                }
                 Msg::ScanDone => {
                     self.busy = Busy::Idle;
                     self.worker.take().map(JoinHandle::join);
                     let total: u64 = self.rows.iter().map(|r| r.c.freed).sum();
-                    self.status = format!(
-                        "Tìm thấy {} thư mục, tổng {} giải phóng được.",
-                        self.rows.len(),
-                        fmt_bytes(total)
-                    );
+                    let stopped = self.cancel.load(Ordering::Relaxed);
+                    self.status = scan_status(self.rows.len(), total, stopped, &self.scan_errors);
                 }
                 Msg::Deleted(e) => {
                     if let Busy::Deleting { done, .. } = &mut self.busy {
@@ -648,5 +651,35 @@ impl ProjectTab {
             self.confirm = false;
             self.start_delete(ctx);
         }
+    }
+}
+
+/// Status line after a scan. A stopped scan or a failed root must not read like a full result.
+fn scan_status(found: usize, freed: u64, stopped: bool, errors: &[String]) -> String {
+    let mut s = if stopped {
+        format!("Đã dừng: kết quả một phần, {found} thư mục, {} giải phóng được.", fmt_bytes(freed))
+    } else {
+        format!("Tìm thấy {found} thư mục, tổng {} giải phóng được.", fmt_bytes(freed))
+    };
+    if let Some(first) = errors.first() {
+        s.push_str(&format!(" {} thư mục gốc lỗi. {first}", errors.len()));
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scan_status;
+
+    #[test]
+    fn stopped_scan_says_partial() {
+        assert!(scan_status(3, 0, true, &[]).starts_with("Đã dừng: kết quả một phần"));
+        assert!(scan_status(3, 0, false, &[]).starts_with("Tìm thấy 3"));
+    }
+
+    #[test]
+    fn root_error_is_kept_after_scan_done() {
+        let s = scan_status(0, 0, false, &["Lỗi X: denied".into()]);
+        assert!(s.contains("1 thư mục gốc lỗi") && s.contains("Lỗi X: denied"), "{s}");
     }
 }

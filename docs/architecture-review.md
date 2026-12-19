@@ -81,6 +81,9 @@ Chỉ cân nhắc Slint khi dirsweep vượt mức sàn đó quá 30 MB, sau khi
 - Kết quả: RAM private từ 517 xuống 149 MB, exe từ 15.7 xuống 10.1 MB.
 
 ### Giai đoạn 1: MVP gọn, chỉ phục vụ cốt lõi
+Trạng thái (2026-12-19): đã làm mục 1, 2 và 5. Mục 3 và 4 bỏ: bỏ chọn một hàng đã đủ để giữ
+thư mục đó lại, và ô tìm kiếm đã lọc được danh sách. Số đo nằm trong `docs/engineering/PERFORMANCE.md`.
+
 1. Không làm gì nặng lúc khởi động: tab Hệ thống chỉ đo khi mở lần đầu.
 2. Vòng đời quét có trạng thái hoàn tất: `ScanResult` có cờ `stopped`. GUI hiện "Đã dừng, kết
    quả một phần" thay vì "Tìm thấy N". Cờ dừng cũng áp dụng cho đo dung lượng ở tab Hệ thống.

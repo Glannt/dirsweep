@@ -25,6 +25,8 @@ enum LogKind {
 pub struct SystemTab {
     items: Vec<Item>,
     loading: bool,
+    /// Measuring walks many GB, so it starts the first time the tab is shown, not at app launch.
+    started: bool,
     running: bool,
     confirm: Option<usize>,
     log: Vec<(LogKind, String)>,
@@ -39,18 +41,17 @@ const LOG_H: f32 = 150.0;
 impl SystemTab {
     pub fn new(ctx: egui::Context) -> Self {
         let (tx, rx) = channel();
-        let mut t = Self {
+        Self {
             items: vec![],
             loading: false,
+            started: false,
             running: false,
             confirm: None,
             log: vec![],
             tx,
             rx,
             ctx,
-        };
-        t.refresh();
-        t
+        }
     }
 
     fn refresh(&mut self) {
@@ -104,6 +105,10 @@ impl SystemTab {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui) {
+        if !self.started {
+            self.started = true;
+            self.refresh();
+        }
         ui.horizontal_wrapped(|ui| {
             if icons::button_enabled(ui, !self.loading && !self.running, Icon::Refresh, "Đo lại")
                 .clicked()
