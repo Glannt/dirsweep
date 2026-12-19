@@ -45,7 +45,8 @@ pub struct DeleteSummary {
 /// `%LOCALAPPDATA%\dirsweep\deleted-<timestamp>.log`
 pub fn default_log_path(now: SystemTime) -> Option<PathBuf> {
     let stamp = utc_stamp(now).replace([':', '-'], "");
-    crate::util::env_path("LOCALAPPDATA").map(|d| d.join("dirsweep").join(format!("deleted-{stamp}.log")))
+    crate::util::env_path("LOCALAPPDATA")
+        .map(|d| d.join("dirsweep").join(format!("deleted-{stamp}.log")))
 }
 
 /// Drops candidates nested in another candidate, keeping the outer one.
@@ -64,7 +65,9 @@ pub fn dedup_nested(cands: &[Candidate]) -> Vec<&Candidate> {
 fn clear_readonly(dir: &Path) {
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
         for e in rd.flatten() {
             let Ok(ft) = e.file_type() else { continue };
             if ft.is_dir() {
@@ -115,7 +118,10 @@ fn remove_trash(path: &Path, bytes: u64) -> Result<(), String> {
 pub fn recycle_capacity(path: &Path) -> Option<u64> {
     static CACHE: Mutex<Option<HashMap<String, Option<u64>>>> = Mutex::new(None);
     let plain = plain_path(path).display().to_string();
-    let drive = plain.get(..2).filter(|d| d.ends_with(':'))?.to_ascii_uppercase();
+    let drive = plain
+        .get(..2)
+        .filter(|d| d.ends_with(':'))?
+        .to_ascii_uppercase();
     let mut cache = CACHE.lock().unwrap();
     *cache
         .get_or_insert_with(HashMap::new)
@@ -124,7 +130,11 @@ pub fn recycle_capacity(path: &Path) -> Option<u64> {
 }
 
 fn read_capacity(drive: &str) -> Option<u64> {
-    let out = crate::util::command("mountvol").arg(format!("{drive}\\")).arg("/L").output().ok()?;
+    let out = crate::util::command("mountvol")
+        .arg(format!("{drive}\\"))
+        .arg("/L")
+        .output()
+        .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let guid = text.split('{').nth(1)?.split('}').next()?;
     let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
@@ -152,11 +162,18 @@ pub fn delete_all(
 ) -> DeleteSummary {
     let log = opts.log_path.as_ref().and_then(|p| {
         std::fs::create_dir_all(p.parent()?).ok()?;
-        File::options().create(true).append(true).open(p).ok().map(Mutex::new)
+        File::options()
+            .create(true)
+            .append(true)
+            .open(p)
+            .ok()
+            .map(Mutex::new)
     });
     let mut guards: HashMap<PathBuf, Result<PathGuard, String>> = HashMap::new();
     for c in cands {
-        guards.entry(c.root.clone()).or_insert_with(|| PathGuard::new(&c.root).map_err(|e| e.to_string()));
+        guards
+            .entry(c.root.clone())
+            .or_insert_with(|| PathGuard::new(&c.root).map_err(|e| e.to_string()));
     }
     let mode_name = match opts.mode {
         DeleteMode::Trash => "trash",
@@ -189,7 +206,10 @@ pub fn delete_all(
                         );
                         let _ = f.lock().unwrap().write_all(line.as_bytes());
                     }
-                    on(DeleteEvent::Deleted { path: c.path.clone(), freed: c.freed });
+                    on(DeleteEvent::Deleted {
+                        path: c.path.clone(),
+                        freed: c.freed,
+                    });
                     deleted.lock().unwrap().push((c.path.clone(), c.freed));
                 }
                 Err(error) => {
@@ -204,13 +224,19 @@ pub fn delete_all(
                         );
                         let _ = f.lock().unwrap().write_all(line.as_bytes());
                     }
-                    on(DeleteEvent::Failed { path: c.path.clone(), error: error.clone() });
+                    on(DeleteEvent::Failed {
+                        path: c.path.clone(),
+                        error: error.clone(),
+                    });
                     failures.lock().unwrap().push((c.path.clone(), error));
                 }
             }
         })
     };
-    match rayon::ThreadPoolBuilder::new().num_threads(opts.jobs).build() {
+    match rayon::ThreadPoolBuilder::new()
+        .num_threads(opts.jobs)
+        .build()
+    {
         Ok(pool) => pool.install(run),
         Err(_) => run(),
     }

@@ -4,7 +4,7 @@ use crate::gitinfo::{GitCtx, last_activity};
 use crate::manifest::ManifestCache;
 use crate::preset::{Match, Preset, Tier, is_denied_component, is_veto, match_name};
 use crate::safety::PathGuard;
-use crate::size::{measure, may_be_hardlinked};
+use crate::size::{may_be_hardlinked, measure};
 use crate::util::newest_mtime;
 use crate::{Candidate, Event, Note, SkipReason, Skipped};
 use globset::{GlobSet, GlobSetBuilder};
@@ -40,7 +40,12 @@ pub struct ScanResult {
 fn globset(patterns: &[String]) -> anyhow::Result<GlobSet> {
     let mut b = GlobSetBuilder::new();
     for p in patterns {
-        b.add(globset::GlobBuilder::new(p).case_insensitive(true).literal_separator(false).build()?);
+        b.add(
+            globset::GlobBuilder::new(p)
+                .case_insensitive(true)
+                .literal_separator(false)
+                .build()?,
+        );
     }
     Ok(b.build()?)
 }
@@ -87,7 +92,10 @@ impl Ctx<'_> {
                 let project = man.parent().unwrap_or(&parent).to_path_buf();
                 // pyvenv.cfg lives inside the venv; the project is the venv's parent.
                 let project = if project == path { parent } else { project };
-                Ok((Some(crate::util::plain_path(&man).to_string_lossy().into_owned()), project))
+                Ok((
+                    Some(crate::util::plain_path(&man).to_string_lossy().into_owned()),
+                    project,
+                ))
             }
             None => Err(SkipReason::NoManifest),
         }
@@ -104,12 +112,18 @@ impl Ctx<'_> {
                 name.starts_with('.') || is_veto(name) || match_name(name, presets).is_some()
             }),
         };
-        self.idle_cache.lock().unwrap().insert(project.to_path_buf(), t);
+        self.idle_cache
+            .lock()
+            .unwrap()
+            .insert(project.to_path_buf(), t);
         t
     }
 
     fn rel_str(&self, path: &Path) -> String {
-        path.strip_prefix(&self.guard.root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+        path.strip_prefix(&self.guard.root)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/")
     }
 }
 
@@ -118,10 +132,12 @@ fn walk<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, dir: PathBuf, depth: usize) 
         return;
     }
     let n = ctx.visited.fetch_add(1, Ordering::Relaxed) + 1;
-    if n % 2000 == 0 {
+    if n.is_multiple_of(2000) {
         (ctx.on)(Event::Progress { dirs: n });
     }
-    let Ok(rd) = std::fs::read_dir(&dir) else { return };
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let Ok(ft) = e.file_type() else { continue };
         let path = e.path();
@@ -143,7 +159,8 @@ fn walk<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, dir: PathBuf, depth: usize) 
             ctx.skip(path, SkipReason::Veto);
             continue;
         }
-        let home_gradle = name.eq_ignore_ascii_case(".gradle") && ctx.home.as_deref().is_some_and(|h| plain_eq(h, &dir));
+        let home_gradle = name.eq_ignore_ascii_case(".gradle")
+            && ctx.home.as_deref().is_some_and(|h| plain_eq(h, &dir));
         if is_denied_component(&name) || home_gradle {
             ctx.skip(path, SkipReason::Denied);
             continue;
@@ -158,14 +175,20 @@ fn walk<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, dir: PathBuf, depth: usize) 
             continue;
         }
         let m = if ctx.include.is_match(&name) || ctx.include.is_match(&rel) {
-            Some(Match { kind: "include", tier: Tier::Safe, manifests: vec![] })
+            Some(Match {
+                kind: "include",
+                tier: Tier::Safe,
+                manifests: vec![],
+            })
         } else {
             match_name(&name, &ctx.opts.presets)
         };
         if let Some(m) = m {
             match ctx.classify(&m, &path) {
                 Ok((why, project)) => {
-                    let idle = ctx.last_active(&project).and_then(|t| ctx.now.duration_since(t).ok());
+                    let idle = ctx
+                        .last_active(&project)
+                        .and_then(|t| ctx.now.duration_since(t).ok());
                     let c = Candidate {
                         root: ctx.guard.root.clone(),
                         path,
@@ -188,7 +211,9 @@ fn walk<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, dir: PathBuf, depth: usize) 
 }
 
 fn plain_eq(a: &Path, b: &Path) -> bool {
-    crate::util::plain_path(a).to_string_lossy().eq_ignore_ascii_case(&crate::util::plain_path(b).to_string_lossy())
+    crate::util::plain_path(a)
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&crate::util::plain_path(b).to_string_lossy())
 }
 
 /// Scans `root`. Events stream through `on` while the scan runs; the full result is returned.
@@ -226,13 +251,19 @@ pub fn scan(
                 }
                 let m = measure(&c.path, may_be_hardlinked(&c.path));
                 c.apply(m);
-                on(Event::Measured { path: c.path.clone(), m });
+                on(Event::Measured {
+                    path: c.path.clone(),
+                    m,
+                });
             });
         }
         found
     };
     let candidates = match opts.jobs {
-        Some(n) if n > 0 => rayon::ThreadPoolBuilder::new().num_threads(n).build()?.install(run),
+        Some(n) if n > 0 => rayon::ThreadPoolBuilder::new()
+            .num_threads(n)
+            .build()?
+            .install(run),
         _ => run(),
     };
     Ok(ScanResult {

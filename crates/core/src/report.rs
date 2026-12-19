@@ -28,7 +28,12 @@ pub fn build(r: ScanResult, min_freed: u64, older_than: Option<Duration>) -> Rep
         .filter(|c| !c.measured || c.freed >= min_freed)
         .filter(|c| older_than.is_none_or(|age| c.idle_secs.is_some_and(|s| s >= age.as_secs())))
         .collect();
-    candidates.sort_by(|a, b| b.freed.cmp(&a.freed).then(b.bytes.cmp(&a.bytes)).then(a.path.cmp(&b.path)));
+    candidates.sort_by(|a, b| {
+        b.freed
+            .cmp(&a.freed)
+            .then(b.bytes.cmp(&a.bytes))
+            .then(a.path.cmp(&b.path))
+    });
     let mut skipped = BTreeMap::new();
     for s in &r.skipped {
         *skipped.entry(s.reason.label()).or_insert(0) += 1;
@@ -48,18 +53,26 @@ pub fn build(r: ScanResult, min_freed: u64, older_than: Option<Duration>) -> Rep
 }
 
 pub fn display_path(r: &Report, c: &Candidate) -> String {
-    c.path.strip_prefix(&r.root).unwrap_or(&c.path).display().to_string()
+    c.path
+        .strip_prefix(&r.root)
+        .unwrap_or(&c.path)
+        .display()
+        .to_string()
 }
 
 fn why_short(c: &Candidate) -> String {
     match &c.why {
         None => "-".into(),
-        Some(w) => std::path::Path::new(w).file_name().map_or(w.clone(), |f| f.to_string_lossy().into_owned()),
+        Some(w) => std::path::Path::new(w)
+            .file_name()
+            .map_or(w.clone(), |f| f.to_string_lossy().into_owned()),
     }
 }
 
 pub fn render_table(r: &Report) -> String {
-    let header = ["PATH", "KIND", "SIZE", "FREED", "FILES", "IDLE", "WHY", "NOTE"];
+    let header = [
+        "PATH", "KIND", "SIZE", "FREED", "FILES", "IDLE", "WHY", "NOTE",
+    ];
     let rows: Vec<[String; 8]> = r
         .candidates
         .iter()
@@ -67,13 +80,22 @@ pub fn render_table(r: &Report) -> String {
             let measured = |v: String| if c.measured { v } else { "-".into() };
             [
                 display_path(r, c),
-                if c.tier == Tier::Risky { format!("{} (risky)", c.kind) } else { c.kind.clone() },
+                if c.tier == Tier::Risky {
+                    format!("{} (risky)", c.kind)
+                } else {
+                    c.kind.clone()
+                },
                 measured(fmt_bytes(c.bytes)),
                 measured(fmt_bytes(c.freed)),
                 measured(c.files.to_string()),
-                c.idle_secs.map_or("?".into(), |s| fmt_age(Duration::from_secs(s))),
+                c.idle_secs
+                    .map_or("?".into(), |s| fmt_age(Duration::from_secs(s))),
                 why_short(c),
-                c.notes.iter().map(|n| format!("{n:?}").to_lowercase()).collect::<Vec<_>>().join(","),
+                c.notes
+                    .iter()
+                    .map(|n| format!("{n:?}").to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join(","),
             ]
         })
         .collect();

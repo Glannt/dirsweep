@@ -32,9 +32,15 @@ fn max_depth_limits_search() {
     let d = tmp();
     write(d.path(), "node_modules/a.js", "x");
     write(d.path(), "p/node_modules/a.js", "x");
-    let o = ScanOptions { max_depth: Some(0), ..opts() };
+    let o = ScanOptions {
+        max_depth: Some(0),
+        ..opts()
+    };
     assert!(run(d.path(), &o).candidates.is_empty());
-    let o = ScanOptions { max_depth: Some(1), ..opts() };
+    let o = ScanOptions {
+        max_depth: Some(1),
+        ..opts()
+    };
     assert_eq!(rels(&run(d.path(), &o)), vec!["node_modules"]);
 }
 
@@ -75,9 +81,17 @@ fn include_and_exclude() {
     let d = tmp();
     write(d.path(), "p/DerivedStuff/a.bin", "x");
     write(d.path(), "q/node_modules/a.js", "x");
-    let o = ScanOptions { include: vec!["DerivedStuff".into()], exclude: vec!["q".into()], ..opts() };
+    let o = ScanOptions {
+        include: vec!["DerivedStuff".into()],
+        exclude: vec!["q".into()],
+        ..opts()
+    };
     assert_eq!(rels(&run(d.path(), &o)), vec!["p/DerivedStuff"]);
-    let o = ScanOptions { include: vec!["DerivedStuff".into()], exclude: vec!["DerivedStuff".into()], ..opts() };
+    let o = ScanOptions {
+        include: vec!["DerivedStuff".into()],
+        exclude: vec!["DerivedStuff".into()],
+        ..opts()
+    };
     assert_eq!(rels(&run(d.path(), &o)), vec!["q/node_modules"]);
 }
 
@@ -89,8 +103,18 @@ fn risky_dist_needs_package_json() {
     write(d.path(), "b/dist/out.js", "x");
     let r = run(d.path(), &opts());
     assert_eq!(rels(&r), vec!["a/dist"]);
-    assert!(r.candidates[0].why.as_deref().unwrap().ends_with("package.json"));
-    assert!(r.skipped.iter().any(|s| s.reason == SkipReason::NoManifest && s.path.ends_with("b\\dist")));
+    assert!(
+        r.candidates[0]
+            .why
+            .as_deref()
+            .unwrap()
+            .ends_with("package.json")
+    );
+    assert!(
+        r.skipped
+            .iter()
+            .any(|s| s.reason == SkipReason::NoManifest && s.path.ends_with("b\\dist"))
+    );
 }
 
 #[test]
@@ -178,7 +202,10 @@ fn idle_uses_last_commit_not_node_modules_mtime() {
     write(d.path(), "package.json", "{}");
     write(d.path(), ".gitignore", "node_modules/\n");
     write(d.path(), "node_modules/a.js", "x");
-    set_mtime(&d.path().join("node_modules"), Duration::from_secs(400 * 86_400));
+    set_mtime(
+        &d.path().join("node_modules"),
+        Duration::from_secs(400 * 86_400),
+    );
     git_init(d.path());
     git(d.path(), &["add", "."]);
     git(d.path(), &["commit", "-qm", "init"]);
@@ -192,8 +219,14 @@ fn idle_without_git_uses_newest_source_file() {
     write(d.path(), "p/package.json", "{}");
     write(d.path(), "p/src/a.js", "x");
     write(d.path(), "p/node_modules/a.js", "x");
-    set_mtime(&d.path().join("p/package.json"), Duration::from_secs(10 * 86_400));
-    set_mtime(&d.path().join("p/src/a.js"), Duration::from_secs(10 * 86_400));
+    set_mtime(
+        &d.path().join("p/package.json"),
+        Duration::from_secs(10 * 86_400),
+    );
+    set_mtime(
+        &d.path().join("p/src/a.js"),
+        Duration::from_secs(10 * 86_400),
+    );
     let r = run(d.path(), &opts());
     let idle = r.candidates[0].idle_secs.unwrap();
     assert!((9 * 86_400..11 * 86_400).contains(&idle), "idle = {idle}");
@@ -205,8 +238,16 @@ fn hardlinked_files_do_not_count_as_freed() {
     write(d.path(), "store/pkg.js", "0123456789");
     write(d.path(), "p/package.json", "{}");
     std::fs::create_dir_all(d.path().join("p/node_modules/.pnpm")).unwrap();
-    std::fs::hard_link(d.path().join("store/pkg.js"), d.path().join("p/node_modules/.pnpm/pkg.js")).unwrap();
-    std::fs::hard_link(d.path().join("store/pkg.js"), d.path().join("p/node_modules/.pnpm/pkg2.js")).unwrap();
+    std::fs::hard_link(
+        d.path().join("store/pkg.js"),
+        d.path().join("p/node_modules/.pnpm/pkg.js"),
+    )
+    .unwrap();
+    std::fs::hard_link(
+        d.path().join("store/pkg.js"),
+        d.path().join("p/node_modules/.pnpm/pkg2.js"),
+    )
+    .unwrap();
     write(d.path(), "p/node_modules/own.js", "12345");
     let r = run(d.path(), &opts());
     let c = &r.candidates[0];
@@ -230,7 +271,10 @@ fn size_ignores_links_inside() {
 fn no_size_leaves_zero() {
     let d = tmp();
     write(d.path(), "node_modules/a.js", "abc");
-    let o = ScanOptions { measure: false, ..opts() };
+    let o = ScanOptions {
+        measure: false,
+        ..opts()
+    };
     let r = run(d.path(), &o);
     assert_eq!(r.candidates[0].bytes, 0);
     assert!(!r.candidates[0].measured);

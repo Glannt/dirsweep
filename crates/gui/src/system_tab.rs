@@ -256,44 +256,51 @@ fn card(ui: &mut egui::Ui, it: &Item, running: bool) -> Option<CardAction> {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             // Header: title shrinks (truncated) so size and buttons always stay visible on the right.
-            egui::Sides::new().shrink_left().truncate().height(26.0).show(
-                ui,
-                |ui| {
-                    let mut title = egui::RichText::new(it.label).strong().size(15.0);
-                    if !it.exists {
-                        title = title.weak();
-                    }
-                    ui.label(title);
-                },
-                |ui| {
-                    if let Some(p) = it.paths.iter().find(|p| p.exists()) {
-                        if icons::icon_button(ui, Icon::FolderOpen, "Mở trong Explorer").clicked() {
+            egui::Sides::new()
+                .shrink_left()
+                .truncate()
+                .height(26.0)
+                .show(
+                    ui,
+                    |ui| {
+                        let mut title = egui::RichText::new(it.label).strong().size(15.0);
+                        if !it.exists {
+                            title = title.weak();
+                        }
+                        ui.label(title);
+                    },
+                    |ui| {
+                        if let Some(p) = it.paths.iter().find(|p| p.exists())
+                            && icons::icon_button(ui, Icon::FolderOpen, "Mở trong Explorer")
+                                .clicked()
+                        {
                             out = Some(CardAction::Reveal(p.clone()));
                         }
-                    }
-                    if it.runnable() {
-                        let (icon, label) = match it.action {
-                            Action::OpenUri(_) => (Icon::ExternalLink, "Mở"),
-                            _ => (Icon::Eraser, "Dọn"),
-                        };
-                        if icons::button_enabled(ui, !running, icon, label).clicked() {
-                            out = Some(CardAction::Run);
+                        if it.runnable() {
+                            let (icon, label) = match it.action {
+                                Action::OpenUri(_) => (Icon::ExternalLink, "Mở"),
+                                _ => (Icon::Eraser, "Dọn"),
+                            };
+                            if icons::button_enabled(ui, !running, icon, label).clicked() {
+                                out = Some(CardAction::Run);
+                            }
                         }
-                    }
-                    let size = match (it.exists, it.bytes) {
-                        (false, _) => egui::RichText::new("không có").weak(),
-                        (true, Some(b)) => egui::RichText::new(fmt_bytes(b)).strong().size(15.0),
-                        (true, None) => egui::RichText::new("…").weak(),
-                    };
-                    ui.label(size).on_hover_text(
-                        it.paths
-                            .iter()
-                            .map(|p| p.display().to_string())
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    );
-                },
-            );
+                        let size = match (it.exists, it.bytes) {
+                            (false, _) => egui::RichText::new("không có").weak(),
+                            (true, Some(b)) => {
+                                egui::RichText::new(fmt_bytes(b)).strong().size(15.0)
+                            }
+                            (true, None) => egui::RichText::new("…").weak(),
+                        };
+                        ui.label(size).on_hover_text(
+                            it.paths
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        );
+                    },
+                );
             if !it.note.is_empty() {
                 ui.label(egui::RichText::new(it.note).small().weak());
             }

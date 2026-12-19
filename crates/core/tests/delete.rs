@@ -1,13 +1,19 @@
 mod common;
 
 use common::*;
-use dirsweep_core::delete::{DeleteMode, DeleteOptions, delete_all, recycle_capacity, too_big_for_trash};
+use dirsweep_core::delete::{
+    DeleteMode, DeleteOptions, delete_all, recycle_capacity, too_big_for_trash,
+};
 use dirsweep_core::{Candidate, ScanResult};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 fn permanent(log: Option<&Path>) -> DeleteOptions {
-    DeleteOptions { jobs: 2, mode: DeleteMode::Permanent, log_path: log.map(Path::to_path_buf) }
+    DeleteOptions {
+        jobs: 2,
+        mode: DeleteMode::Permanent,
+        log_path: log.map(Path::to_path_buf),
+    }
 }
 
 fn del(r: &ScanResult, o: &DeleteOptions) -> dirsweep_core::delete::DeleteSummary {
@@ -61,7 +67,11 @@ fn locked_file_is_reported_not_panicked() {
     use std::os::windows::fs::OpenOptionsExt;
     let d = tmp();
     write(d.path(), "node_modules/locked.js", "x");
-    let _lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(d.path().join("node_modules/locked.js")).unwrap();
+    let _lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(d.path().join("node_modules/locked.js"))
+        .unwrap();
     let r = run(d.path(), &opts());
     let s = del(&r, &permanent(None));
     assert_eq!(s.failures.len(), 1);
@@ -137,7 +147,10 @@ fn default_mode_moves_to_recycle_bin() {
     let ours: Vec<_> = trash::os_limited::list()
         .unwrap()
         .into_iter()
-        .filter(|i| i.original_parent.starts_with(dirsweep_core::util::plain_path(&r.root)))
+        .filter(|i| {
+            i.original_parent
+                .starts_with(dirsweep_core::util::plain_path(&r.root))
+        })
         .collect();
     assert_eq!(ours.len(), 1);
     trash::os_limited::purge_all(ours).unwrap(); // leave the user's Recycle Bin as it was
@@ -148,7 +161,12 @@ fn cancel_deletes_nothing() {
     let d = tmp();
     write(d.path(), "node_modules/x.js", "x");
     let r = run(d.path(), &opts());
-    let s = delete_all(&r.candidates, &permanent(None), &AtomicBool::new(true), &|_| {});
+    let s = delete_all(
+        &r.candidates,
+        &permanent(None),
+        &AtomicBool::new(true),
+        &|_| {},
+    );
     assert!(s.deleted.is_empty());
     assert!(d.path().join("node_modules").exists());
 }
@@ -158,7 +176,11 @@ fn failed_delete_is_logged_with_error() {
     use std::os::windows::fs::OpenOptionsExt;
     let d = tmp();
     write(d.path(), "node_modules/locked.js", "x");
-    let _lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(d.path().join("node_modules/locked.js")).unwrap();
+    let _lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(d.path().join("node_modules/locked.js"))
+        .unwrap();
     let log = d.path().join("logs/deleted.log");
     let r = run(d.path(), &opts());
     let s = del(&r, &permanent(Some(&log)));
@@ -175,11 +197,24 @@ fn too_big_for_recycle_bin_fails_up_front_and_stays() {
     write(d.path(), "node_modules/keep.js", "x");
     let mut r = run(d.path(), &opts());
     // This machine-dependent check only runs where the drive's Recycle Bin size is readable.
-    let Some(cap) = recycle_capacity(d.path()) else { return };
+    let Some(cap) = recycle_capacity(d.path()) else {
+        return;
+    };
     r.candidates[0].bytes = cap + 1;
     assert_eq!(too_big_for_trash(&r.candidates).len(), 1);
-    let s = del(&r, &DeleteOptions { jobs: 1, mode: DeleteMode::Trash, log_path: None });
+    let s = del(
+        &r,
+        &DeleteOptions {
+            jobs: 1,
+            mode: DeleteMode::Trash,
+            log_path: None,
+        },
+    );
     assert_eq!(s.failures.len(), 1);
-    assert!(s.failures[0].1.contains("permanent delete"), "{}", s.failures[0].1);
+    assert!(
+        s.failures[0].1.contains("permanent delete"),
+        "{}",
+        s.failures[0].1
+    );
     assert!(d.path().join("node_modules/keep.js").exists());
 }

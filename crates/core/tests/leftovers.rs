@@ -13,7 +13,10 @@ fn dir(name: &str, idle_days: u64) -> DirInfo {
 }
 
 fn app(name: &str) -> InstalledApp {
-    InstalledApp { name: name.into(), ..Default::default() }
+    InstalledApp {
+        name: name.into(),
+        ..Default::default()
+    }
 }
 
 fn go(dirs: &[DirInfo], apps: &[InstalledApp]) -> Vec<dirsweep_core::leftovers::Leftover> {
@@ -46,9 +49,14 @@ fn install_location_counts_as_match() {
 
 #[test]
 fn stale_name_variants_are_duplicates() {
-    let r = go(&[dir("Antigravity IDE", 1), dir("antigravity", 120)], &[app("Antigravity")]);
+    let r = go(
+        &[dir("Antigravity IDE", 1), dir("antigravity", 120)],
+        &[app("Antigravity")],
+    );
     assert_eq!(r.len(), 1);
-    assert!(matches!(&r[0].reason, LeftoverReason::LikelyDuplicateOf(p) if p.ends_with("Antigravity IDE")));
+    assert!(
+        matches!(&r[0].reason, LeftoverReason::LikelyDuplicateOf(p) if p.ends_with("Antigravity IDE"))
+    );
 }
 
 #[test]
@@ -58,7 +66,10 @@ fn recently_used_variant_is_not_a_duplicate() {
 
 #[test]
 fn no_double_row_for_flagged_duplicate() {
-    let r = go(&[dir("ms-playwright", 1), dir("ms-playwright-go", 200)], &[]);
+    let r = go(
+        &[dir("ms-playwright", 1), dir("ms-playwright-go", 200)],
+        &[],
+    );
     assert_eq!(r.len(), 1, "{r:?}");
 }
 
@@ -69,7 +80,17 @@ fn installer_cache_and_wsl_are_ignored() {
 
 #[test]
 fn microsoft_dirs_are_ignored() {
-    assert!(go(&[dir("Microsoft", 400), dir("Packages", 400), dir("Temp", 400)], &[]).is_empty());
+    assert!(
+        go(
+            &[
+                dir("Microsoft", 400),
+                dir("Packages", 400),
+                dir("Temp", 400)
+            ],
+            &[]
+        )
+        .is_empty()
+    );
 }
 
 #[test]

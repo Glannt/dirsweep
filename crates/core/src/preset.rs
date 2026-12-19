@@ -71,7 +71,10 @@ impl Preset {
 }
 
 pub fn default_presets() -> Vec<Preset> {
-    Preset::ALL.into_iter().filter(|p| p.on_by_default()).collect()
+    Preset::ALL
+        .into_iter()
+        .filter(|p| p.on_by_default())
+        .collect()
 }
 
 /// `None` or empty means the default set.
@@ -124,11 +127,21 @@ pub struct Rule {
 }
 
 const fn safe(pattern: &'static str, preset: Preset) -> Rule {
-    Rule { pattern, tier: Tier::Safe, manifests: &[], preset }
+    Rule {
+        pattern,
+        tier: Tier::Safe,
+        manifests: &[],
+        preset,
+    }
 }
 
 const fn risky(pattern: &'static str, preset: Preset, manifests: &'static [Manifest]) -> Rule {
-    Rule { pattern, tier: Tier::Risky, manifests, preset }
+    Rule {
+        pattern,
+        tier: Tier::Risky,
+        manifests,
+        preset,
+    }
 }
 
 use Manifest as M;
@@ -220,8 +233,15 @@ fn pattern_matches(pattern: &str, lower_name: &str) -> bool {
 pub fn match_name(name: &str, active: &[Preset]) -> Option<Match> {
     let lower = name.to_ascii_lowercase();
     let mut found: Option<Match> = None;
-    for rule in RULES.iter().filter(|r| active.contains(&r.preset) && pattern_matches(r.pattern, &lower)) {
-        let m = found.get_or_insert(Match { kind: rule.pattern, tier: rule.tier, manifests: vec![] });
+    for rule in RULES
+        .iter()
+        .filter(|r| active.contains(&r.preset) && pattern_matches(r.pattern, &lower))
+    {
+        let m = found.get_or_insert(Match {
+            kind: rule.pattern,
+            tier: rule.tier,
+            manifests: vec![],
+        });
         if rule.tier == Tier::Safe {
             m.tier = Tier::Safe;
         }
@@ -234,7 +254,9 @@ pub fn match_name(name: &str, active: &[Preset]) -> Option<Match> {
     found
 }
 
-const VETO: &[&str] = &[".vercel", ".expo", ".idea", ".vscode", ".git", ".github", ".gitlab", ".svn", ".hg"];
+const VETO: &[&str] = &[
+    ".vercel", ".expo", ".idea", ".vscode", ".git", ".github", ".gitlab", ".svn", ".hg",
+];
 
 pub fn is_veto(name: &str) -> bool {
     VETO.iter().any(|v| v.eq_ignore_ascii_case(name))
@@ -277,8 +299,14 @@ mod tests {
 
     #[test]
     fn wildcard_patterns_match() {
-        assert_eq!(match_name("mypkg.egg-info", &Preset::ALL).unwrap().kind, "*.egg-info");
-        assert_eq!(match_name("cmake-build-debug", &Preset::ALL).unwrap().kind, "cmake-build-*");
+        assert_eq!(
+            match_name("mypkg.egg-info", &Preset::ALL).unwrap().kind,
+            "*.egg-info"
+        );
+        assert_eq!(
+            match_name("cmake-build-debug", &Preset::ALL).unwrap().kind,
+            "cmake-build-*"
+        );
         assert!(match_name(".egg-info", &Preset::ALL).is_none());
     }
 
@@ -312,7 +340,10 @@ mod tests {
 
     #[test]
     fn csv_parsing() {
-        assert_eq!(presets_from_csv(Some("js, PY")).unwrap(), vec![Preset::Js, Preset::Py]);
+        assert_eq!(
+            presets_from_csv(Some("js, PY")).unwrap(),
+            vec![Preset::Js, Preset::Py]
+        );
         assert!(presets_from_csv(Some("nope")).is_err());
     }
 }

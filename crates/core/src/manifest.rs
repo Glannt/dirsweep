@@ -17,9 +17,18 @@ fn is_manifest(m: Manifest, lower: &str, is_dir: bool) -> bool {
         Manifest::Python => matches!(lower, "pyproject.toml" | "setup.py" | "setup.cfg"),
         Manifest::PyVenv => lower == "pyvenv.cfg",
         Manifest::Cargo => lower == "cargo.toml",
-        Manifest::Dotnet => [".csproj", ".fsproj", ".vbproj", ".sln", ".slnx"].iter().any(|e| lower.ends_with(e)),
+        Manifest::Dotnet => [".csproj", ".fsproj", ".vbproj", ".sln", ".slnx"]
+            .iter()
+            .any(|e| lower.ends_with(e)),
         Manifest::Jvm => {
-            matches!(lower, "pom.xml" | "build.gradle" | "build.gradle.kts" | "settings.gradle" | "settings.gradle.kts")
+            matches!(
+                lower,
+                "pom.xml"
+                    | "build.gradle"
+                    | "build.gradle.kts"
+                    | "settings.gradle"
+                    | "settings.gradle.kts"
+            )
         }
         Manifest::Go => lower == "go.mod",
         Manifest::Pubspec => lower == "pubspec.yaml",
@@ -31,15 +40,18 @@ fn is_manifest(m: Manifest, lower: &str, is_dir: bool) -> bool {
     }
 }
 
+/// (original name, lowercase name, is_dir) of every entry in a directory.
+type Listing = Arc<Vec<(String, String, bool)>>;
+
 /// Directory listings, cached because sibling candidates share ancestors.
 #[derive(Default)]
 pub struct ManifestCache {
-    listings: Mutex<HashMap<PathBuf, Arc<Vec<(String, String, bool)>>>>,
+    listings: Mutex<HashMap<PathBuf, Listing>>,
 }
 
 impl ManifestCache {
     /// (original name, lowercase name, is_dir) of every entry in `dir`.
-    fn list(&self, dir: &Path) -> Arc<Vec<(String, String, bool)>> {
+    fn list(&self, dir: &Path) -> Listing {
         if let Some(l) = self.listings.lock().unwrap().get(dir) {
             return l.clone();
         }
@@ -55,7 +67,10 @@ impl ManifestCache {
             })
             .unwrap_or_default();
         let entries = Arc::new(entries);
-        self.listings.lock().unwrap().insert(dir.to_path_buf(), entries.clone());
+        self.listings
+            .lock()
+            .unwrap()
+            .insert(dir.to_path_buf(), entries.clone());
         entries
     }
 
@@ -77,11 +92,16 @@ impl ManifestCache {
             }
         }
         let parent = dir.parent()?;
-        let beside: Vec<_> = m.manifests.iter().copied().filter(|m| matches!(m, Manifest::Unity | Manifest::Unreal)).collect();
-        if !beside.is_empty() {
-            if let Some(p) = self.find_in(parent, &beside) {
-                return Some(p);
-            }
+        let beside: Vec<_> = m
+            .manifests
+            .iter()
+            .copied()
+            .filter(|m| matches!(m, Manifest::Unity | Manifest::Unreal))
+            .collect();
+        if !beside.is_empty()
+            && let Some(p) = self.find_in(parent, &beside)
+        {
+            return Some(p);
         }
         let upward: Vec<_> = m
             .manifests

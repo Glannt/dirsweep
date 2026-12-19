@@ -54,7 +54,10 @@ impl GitCtx {
             }
         }
         let g = Arc::new(b.build().unwrap_or_else(|_| Gitignore::empty()));
-        self.ignores.lock().unwrap().insert(dir.to_path_buf(), g.clone());
+        self.ignores
+            .lock()
+            .unwrap()
+            .insert(dir.to_path_buf(), g.clone());
         g
     }
 
@@ -62,9 +65,13 @@ impl GitCtx {
     /// Deeper files win, as in git. A pattern that only ignores a parent does not count: it
     /// would vouch for every hand-written `build/` inside an ignored folder.
     pub fn is_ignored(&self, repo: &Path, path: &Path) -> bool {
-        let Some(parent) = path.parent() else { return false };
+        let Some(parent) = path.parent() else {
+            return false;
+        };
         for d in parent.ancestors().take_while(|d| d.starts_with(repo)) {
-            let Ok(rel) = path.strip_prefix(d) else { continue };
+            let Ok(rel) = path.strip_prefix(d) else {
+                continue;
+            };
             match self.gitignore_at(d, repo).matched(rel, true) {
                 IgnoreMatch::Ignore(_) => return true,
                 IgnoreMatch::Whitelist(_) => return false,
@@ -76,10 +83,17 @@ impl GitCtx {
 
     /// True when git tracks any file under `path`. False when git is not installed.
     pub fn is_tracked(&self, repo: &Path, path: &Path) -> bool {
-        if !*self.git_ok.get_or_init(|| command("git").arg("--version").output().is_ok_and(|o| o.status.success())) {
+        if !*self.git_ok.get_or_init(|| {
+            command("git")
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        }) {
             return false;
         }
-        let Ok(rel) = path.strip_prefix(repo) else { return false };
+        let Ok(rel) = path.strip_prefix(repo) else {
+            return false;
+        };
         let rel = rel.to_string_lossy().replace('\\', "/");
         command("git")
             .arg("-C")
@@ -93,5 +107,7 @@ impl GitCtx {
 /// Last activity of a repo: mtime of `.git/logs/HEAD` (commit, checkout, pull, clone).
 /// `None` for a repo with no history yet, so the caller falls back to file times.
 pub fn last_activity(repo: &Path) -> Option<SystemTime> {
-    std::fs::metadata(repo.join(".git").join("logs").join("HEAD")).and_then(|m| m.modified()).ok()
+    std::fs::metadata(repo.join(".git").join("logs").join("HEAD"))
+        .and_then(|m| m.modified())
+        .ok()
 }

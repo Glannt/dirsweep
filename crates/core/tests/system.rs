@@ -1,7 +1,9 @@
 mod common;
 
 use common::*;
-use dirsweep_core::system::{Action, Env, clean_older_than, items, measure_items, run, rustup_suggestions, which};
+use dirsweep_core::system::{
+    Action, Env, clean_older_than, items, measure_items, run, rustup_suggestions, which,
+};
 use std::time::{Duration, SystemTime};
 
 fn env(root: &std::path::Path) -> Env {
@@ -20,7 +22,11 @@ fn items_only_use_allowlisted_roots() {
     let e = env(d.path());
     for it in items(&e) {
         for p in &it.paths {
-            assert!(p.starts_with(d.path()), "{} escapes the env roots", p.display());
+            assert!(
+                p.starts_with(d.path()),
+                "{} escapes the env roots",
+                p.display()
+            );
         }
     }
 }
@@ -34,13 +40,26 @@ fn temp_cleanup_keeps_recent_files() {
     write(d.path(), "t/mixed/old.txt", "x");
     write(d.path(), "t/mixed/new.txt", "x");
     let ten = Duration::from_secs(10 * 86_400);
-    for p in ["t/old.txt", "t/olddir/inner.txt", "t/olddir", "t/mixed/old.txt", "t/mixed"] {
+    for p in [
+        "t/old.txt",
+        "t/olddir/inner.txt",
+        "t/olddir",
+        "t/mixed/old.txt",
+        "t/mixed",
+    ] {
         set_mtime(&d.path().join(p), ten);
     }
-    let (ok, failed) = clean_older_than(&d.path().join("t"), Duration::from_secs(7 * 86_400), SystemTime::now());
+    let (ok, failed) = clean_older_than(
+        &d.path().join("t"),
+        Duration::from_secs(7 * 86_400),
+        SystemTime::now(),
+    );
     assert_eq!((ok, failed), (2, 0));
     assert!(d.path().join("t/new.txt").exists());
-    assert!(d.path().join("t/mixed/new.txt").exists(), "folder with a recent file is kept");
+    assert!(
+        d.path().join("t/mixed/new.txt").exists(),
+        "folder with a recent file is kept"
+    );
     assert!(!d.path().join("t/old.txt").exists());
     assert!(!d.path().join("t/olddir").exists());
 }
@@ -50,9 +69,20 @@ fn locked_temp_file_is_skipped() {
     use std::os::windows::fs::OpenOptionsExt;
     let d = tmp();
     write(d.path(), "t/locked.txt", "x");
-    set_mtime(&d.path().join("t/locked.txt"), Duration::from_secs(10 * 86_400));
-    let _l = std::fs::OpenOptions::new().read(true).share_mode(0).open(d.path().join("t/locked.txt")).unwrap();
-    let (ok, failed) = clean_older_than(&d.path().join("t"), Duration::from_secs(86_400), SystemTime::now());
+    set_mtime(
+        &d.path().join("t/locked.txt"),
+        Duration::from_secs(10 * 86_400),
+    );
+    let _l = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(d.path().join("t/locked.txt"))
+        .unwrap();
+    let (ok, failed) = clean_older_than(
+        &d.path().join("t"),
+        Duration::from_secs(86_400),
+        SystemTime::now(),
+    );
     assert_eq!((ok, failed), (0, 1));
 }
 
@@ -78,10 +108,18 @@ fn which_uses_pathext() {
 #[test]
 fn rustup_keeps_default_and_pinned() {
     let d = tmp();
-    for t in ["stable-x86_64-pc-windows-msvc", "1.100.0-x86_64-pc-windows-msvc", "nightly-x86_64-pc-windows-msvc"] {
+    for t in [
+        "stable-x86_64-pc-windows-msvc",
+        "1.100.0-x86_64-pc-windows-msvc",
+        "nightly-x86_64-pc-windows-msvc",
+    ] {
         std::fs::create_dir_all(d.path().join("toolchains").join(t)).unwrap();
     }
-    let s = rustup_suggestions(&d.path().join("toolchains"), Some("stable"), &["1.100.0".into()]);
+    let s = rustup_suggestions(
+        &d.path().join("toolchains"),
+        Some("stable"),
+        &["1.100.0".into()],
+    );
     assert_eq!(s, vec!["nightly-x86_64-pc-windows-msvc"]);
 }
 
@@ -106,7 +144,10 @@ fn clear_contents_keeps_folder() {
     let d = tmp();
     write(d.path(), "local/CrashDumps/a.dmp", "x");
     let e = env(d.path());
-    let crash = items(&e).into_iter().find(|i| i.id == "crashdumps").unwrap();
+    let crash = items(&e)
+        .into_iter()
+        .find(|i| i.id == "crashdumps")
+        .unwrap();
     assert!(matches!(crash.action, Action::ClearContents(_)));
     run(&crash).unwrap();
     assert!(d.path().join("local/CrashDumps").is_dir());
@@ -116,10 +157,21 @@ fn clear_contents_keeps_folder() {
 #[test]
 fn playwright_keeps_newest_build() {
     let d = tmp();
-    for b in ["chromium-1140", "chromium-1150", "firefox-1460", "ffmpeg-1010"] {
+    for b in [
+        "chromium-1140",
+        "chromium-1150",
+        "firefox-1460",
+        "ffmpeg-1010",
+    ] {
         std::fs::create_dir_all(d.path().join("local/ms-playwright").join(b)).unwrap();
     }
     let e = env(d.path());
-    let pw = items(&e).into_iter().find(|i| i.id == "playwright").unwrap();
-    assert_eq!(pw.paths, vec![d.path().join("local/ms-playwright/chromium-1140")]);
+    let pw = items(&e)
+        .into_iter()
+        .find(|i| i.id == "playwright")
+        .unwrap();
+    assert_eq!(
+        pw.paths,
+        vec![d.path().join("local/ms-playwright/chromium-1140")]
+    );
 }

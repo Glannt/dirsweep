@@ -3,7 +3,10 @@ use std::path::Path;
 use tempfile::TempDir;
 
 fn tmp() -> TempDir {
-    tempfile::Builder::new().prefix("cli").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap()
+    tempfile::Builder::new()
+        .prefix("cli")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap()
 }
 
 fn fixture() -> TempDir {
@@ -32,7 +35,10 @@ fn help_lists_both_subcommands() {
 
 #[test]
 fn missing_path_exits_2() {
-    bin().args(["scan", r"C:\__no_such_dir__\nope"]).assert().code(2);
+    bin()
+        .args(["scan", r"C:\__no_such_dir__\nope"])
+        .assert()
+        .code(2);
 }
 
 #[test]
@@ -59,7 +65,12 @@ fn clean_without_yes_deletes_nothing() {
 #[test]
 fn clean_with_yes_permanent_deletes() {
     let d = fixture();
-    bin().arg("clean").arg(d.path()).args(["--yes", "--permanent"]).assert().code(0);
+    bin()
+        .arg("clean")
+        .arg(d.path())
+        .args(["--yes", "--permanent"])
+        .assert()
+        .code(0);
     assert!(!nm(d.path()).exists());
     assert!(d.path().join("app/package.json").exists());
 }
@@ -73,7 +84,12 @@ fn exit_3_when_nothing_matches() {
 #[test]
 fn json_output_parses_and_stderr_is_empty() {
     let d = fixture();
-    let out = bin().arg("scan").arg(d.path()).arg("--json").output().unwrap();
+    let out = bin()
+        .arg("scan")
+        .arg(d.path())
+        .arg("--json")
+        .output()
+        .unwrap();
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(v[0]["candidates"][0]["kind"], "node_modules");
     assert!(out.stderr.is_empty());
@@ -82,5 +98,10 @@ fn json_output_parses_and_stderr_is_empty() {
 #[test]
 fn older_than_hides_fresh_projects() {
     let d = fixture();
-    bin().arg("scan").arg(d.path()).args(["--older-than", "30d"]).assert().code(3);
+    bin()
+        .arg("scan")
+        .arg(d.path())
+        .args(["--older-than", "30d"])
+        .assert()
+        .code(3);
 }

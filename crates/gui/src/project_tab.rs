@@ -355,12 +355,11 @@ impl ProjectTab {
             if let Some(i) = remove {
                 self.roots.remove(i);
             }
-            if icons::button(ui, Icon::Plus, "Thêm...").clicked() {
-                if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                    if !self.roots.contains(&p) {
-                        self.roots.push(p);
-                    }
-                }
+            if icons::button(ui, Icon::Plus, "Thêm...").clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_folder()
+                && !self.roots.contains(&p)
+            {
+                self.roots.push(p);
             }
         });
         ui.horizontal_wrapped(|ui| {
@@ -568,7 +567,7 @@ impl ProjectTab {
             .map(|&i| &self.rows[i])
             .filter(|r| r.checked && !r.deleted)
             .collect();
-        picked.sort_by(|a, b| b.c.freed.cmp(&a.c.freed));
+        picked.sort_by_key(|r| std::cmp::Reverse(r.c.freed));
         let total: u64 = picked.iter().map(|r| r.c.freed).sum();
         let count = picked.len();
         // Recycle Bin capacity is cached per drive in core, so this is cheap every frame.
@@ -657,9 +656,15 @@ impl ProjectTab {
 /// Status line after a scan. A stopped scan or a failed root must not read like a full result.
 fn scan_status(found: usize, freed: u64, stopped: bool, errors: &[String]) -> String {
     let mut s = if stopped {
-        format!("Đã dừng: kết quả một phần, {found} thư mục, {} giải phóng được.", fmt_bytes(freed))
+        format!(
+            "Đã dừng: kết quả một phần, {found} thư mục, {} giải phóng được.",
+            fmt_bytes(freed)
+        )
     } else {
-        format!("Tìm thấy {found} thư mục, tổng {} giải phóng được.", fmt_bytes(freed))
+        format!(
+            "Tìm thấy {found} thư mục, tổng {} giải phóng được.",
+            fmt_bytes(freed)
+        )
     };
     if let Some(first) = errors.first() {
         s.push_str(&format!(" {} thư mục gốc lỗi. {first}", errors.len()));
@@ -680,6 +685,9 @@ mod tests {
     #[test]
     fn root_error_is_kept_after_scan_done() {
         let s = scan_status(0, 0, false, &["Lỗi X: denied".into()]);
-        assert!(s.contains("1 thư mục gốc lỗi") && s.contains("Lỗi X: denied"), "{s}");
+        assert!(
+            s.contains("1 thư mục gốc lỗi") && s.contains("Lỗi X: denied"),
+            "{s}"
+        );
     }
 }

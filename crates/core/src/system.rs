@@ -33,7 +33,10 @@ impl Env {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
     /// Run the tool's own cleanup command.
-    Command { program: &'static str, args: Vec<String> },
+    Command {
+        program: &'static str,
+        args: Vec<String>,
+    },
     /// Delete what is inside each folder, keep the folder. Locked entries are skipped.
     ClearContents(Vec<PathBuf>),
     /// Delete each folder entirely.
@@ -67,7 +70,11 @@ impl Item {
             Action::ClearContents(p) => format!("xóa nội dung: {}", join(p)),
             Action::RemoveDirs(p) => format!("xóa thư mục: {}", join(p)),
             Action::RemoveOlderThan { dir, age } => {
-                format!("xóa mục cũ hơn {} ngày trong {}", age.as_secs() / 86_400, dir.display())
+                format!(
+                    "xóa mục cũ hơn {} ngày trong {}",
+                    age.as_secs() / 86_400,
+                    dir.display()
+                )
             }
             Action::OpenUri(u) => format!("mở {u}"),
             Action::SuggestOnly(s) => s.clone(),
@@ -85,7 +92,10 @@ impl Item {
 }
 
 fn join(p: &[PathBuf]) -> String {
-    p.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("; ")
+    p.iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// Finds `program` in PATH, trying each PATHEXT extension (npm is `npm.cmd`).
@@ -93,17 +103,31 @@ pub fn which(program: &str, env: &Env) -> Option<PathBuf> {
     let exts: Vec<String> = env
         .pathext
         .as_ref()
-        .map(|e| e.to_string_lossy().split(';').filter(|s| !s.is_empty()).map(str::to_string).collect())
+        .map(|e| {
+            e.to_string_lossy()
+                .split(';')
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_else(|| vec![".COM".into(), ".EXE".into(), ".BAT".into(), ".CMD".into()]);
     let path = env.path.as_ref()?;
     std::env::split_paths(path).find_map(|dir| {
-        exts.iter().map(|e| dir.join(format!("{program}{e}"))).find(|p| p.is_file())
+        exts.iter()
+            .map(|e| dir.join(format!("{program}{e}")))
+            .find(|p| p.is_file())
     })
 }
 
 /// Toolchains that look removable: not the default and not pinned by a project.
-pub fn rustup_suggestions(toolchains_dir: &Path, default: Option<&str>, pinned: &[String]) -> Vec<String> {
-    let Ok(rd) = std::fs::read_dir(toolchains_dir) else { return vec![] };
+pub fn rustup_suggestions(
+    toolchains_dir: &Path,
+    default: Option<&str>,
+    pinned: &[String],
+) -> Vec<String> {
+    let Ok(rd) = std::fs::read_dir(toolchains_dir) else {
+        return vec![];
+    };
     let mut out: Vec<String> = rd
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
@@ -123,7 +147,9 @@ fn rustup_default(rustup: &Path) -> Option<String> {
 
 /// Old browser builds: for each `<name>-<build>` keep the highest build.
 fn playwright_old(dir: &Path) -> Vec<PathBuf> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return vec![];
+    };
     let mut builds: Vec<(String, u64, PathBuf)> = rd
         .flatten()
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
@@ -151,9 +177,21 @@ pub fn items(env: &Env) -> Vec<Item> {
             _ => None,
         };
         let exists = paths.iter().any(|p| p.exists()) || matches!(action, Action::OpenUri(_));
-        v.push(Item { id, label, note, paths, exists, bytes: None, action, tool });
+        v.push(Item {
+            id,
+            label,
+            note,
+            paths,
+            exists,
+            bytes: None,
+            action,
+            tool,
+        });
     };
-    let cmd = |program, args: &[&str]| Action::Command { program, args: args.iter().map(|s| s.to_string()).collect() };
+    let cmd = |program, args: &[&str]| Action::Command {
+        program,
+        args: args.iter().map(|s| s.to_string()).collect(),
+    };
 
     if let Some(t) = &env.temp {
         push(
@@ -161,11 +199,20 @@ pub fn items(env: &Env) -> Vec<Item> {
             "Temp người dùng",
             "Bỏ qua file đang bị khóa",
             vec![t.clone()],
-            Action::RemoveOlderThan { dir: t.clone(), age: Duration::from_secs(7 * 86_400) },
+            Action::RemoveOlderThan {
+                dir: t.clone(),
+                age: Duration::from_secs(7 * 86_400),
+            },
         );
     }
     if let Some(l) = &env.local {
-        push("npm", "npm cache", "", vec![l.join("npm-cache")], cmd("npm", &["cache", "clean", "--force"]));
+        push(
+            "npm",
+            "npm cache",
+            "",
+            vec![l.join("npm-cache")],
+            cmd("npm", &["cache", "clean", "--force"]),
+        );
         push(
             "pnpm",
             "pnpm store",
@@ -173,12 +220,36 @@ pub fn items(env: &Env) -> Vec<Item> {
             vec![l.join("pnpm").join("store"), l.join("pnpm-cache")],
             cmd("pnpm", &["store", "prune"]),
         );
-        push("yarn", "Yarn cache", "", vec![l.join("Yarn").join("Cache")], cmd("yarn", &["cache", "clean"]));
-        push("pip", "pip cache", "", vec![l.join("pip").join("cache")], cmd("pip", &["cache", "purge"]));
-        push("uv", "uv cache", "", vec![l.join("uv").join("cache")], cmd("uv", &["cache", "prune"]));
+        push(
+            "yarn",
+            "Yarn cache",
+            "",
+            vec![l.join("Yarn").join("Cache")],
+            cmd("yarn", &["cache", "clean"]),
+        );
+        push(
+            "pip",
+            "pip cache",
+            "",
+            vec![l.join("pip").join("cache")],
+            cmd("pip", &["cache", "purge"]),
+        );
+        push(
+            "uv",
+            "uv cache",
+            "",
+            vec![l.join("uv").join("cache")],
+            cmd("uv", &["cache", "prune"]),
+        );
         let pw = l.join("ms-playwright");
         let old = playwright_old(&pw);
-        push("playwright", "Playwright (bản cũ)", "Giữ bản mới nhất mỗi trình duyệt", old.clone(), Action::RemoveDirs(old));
+        push(
+            "playwright",
+            "Playwright (bản cũ)",
+            "Giữ bản mới nhất mỗi trình duyệt",
+            old.clone(),
+            Action::RemoveDirs(old),
+        );
         push(
             "docker",
             "Docker",
@@ -187,14 +258,36 @@ pub fn items(env: &Env) -> Vec<Item> {
             cmd("docker", &["system", "prune", "-f"]),
         );
         let crash = l.join("CrashDumps");
-        push("crashdumps", "Crash dumps", "", vec![crash.clone()], Action::ClearContents(vec![crash]));
+        push(
+            "crashdumps",
+            "Crash dumps",
+            "",
+            vec![crash.clone()],
+            Action::ClearContents(vec![crash]),
+        );
         let d3d = l.join("D3DSCache");
-        push("d3dscache", "Shader cache (D3DSCache)", "Tự tạo lại", vec![d3d.clone()], Action::ClearContents(vec![d3d]));
+        push(
+            "d3dscache",
+            "Shader cache (D3DSCache)",
+            "Tự tạo lại",
+            vec![d3d.clone()],
+            Action::ClearContents(vec![d3d]),
+        );
     }
     if let Some(h) = &env.home {
-        push("bun", "bun cache", "", vec![h.join(".bun").join("install").join("cache")], cmd("bun", &["pm", "cache", "rm"]));
+        push(
+            "bun",
+            "bun cache",
+            "",
+            vec![h.join(".bun").join("install").join("cache")],
+            cmd("bun", &["pm", "cache", "rm"]),
+        );
         let reg = h.join(".cargo").join("registry");
-        let cargo_dirs = vec![reg.join("cache"), reg.join("src"), h.join(".cargo").join("git").join("checkouts")];
+        let cargo_dirs = vec![
+            reg.join("cache"),
+            reg.join("src"),
+            h.join(".cargo").join("git").join("checkouts"),
+        ];
         push(
             "cargo",
             "Cargo registry cache",
@@ -210,20 +303,45 @@ pub fn items(env: &Env) -> Vec<Item> {
             cmd("dotnet", &["nuget", "locals", "all", "--clear"]),
         );
         let gradle = h.join(".gradle").join("caches");
-        push("gradle", "Gradle caches", "Tắt Gradle daemon trước", vec![gradle.clone()], Action::ClearContents(vec![gradle]));
+        push(
+            "gradle",
+            "Gradle caches",
+            "Tắt Gradle daemon trước",
+            vec![gradle.clone()],
+            Action::ClearContents(vec![gradle]),
+        );
         let m2 = h.join(".m2").join("repository");
-        push("maven", "Maven repository", "Tải lại được, chậm", vec![m2.clone()], Action::ClearContents(vec![m2]));
+        push(
+            "maven",
+            "Maven repository",
+            "Tải lại được, chậm",
+            vec![m2.clone()],
+            Action::ClearContents(vec![m2]),
+        );
         let tc = h.join(".rustup").join("toolchains");
         let default = which("rustup", env).and_then(|r| rustup_default(&r));
         let extra = rustup_suggestions(&tc, default.as_deref(), &[]);
         let advice = if extra.is_empty() {
             "Chỉ có toolchain mặc định".to_string()
         } else {
-            let cmds: Vec<_> = extra.iter().map(|t| format!("rustup toolchain uninstall {t}")).collect();
-            format!("Không phải mặc định ({}): {}", default.as_deref().unwrap_or("?"), cmds.join(" ; "))
+            let cmds: Vec<_> = extra
+                .iter()
+                .map(|t| format!("rustup toolchain uninstall {t}"))
+                .collect();
+            format!(
+                "Không phải mặc định ({}): {}",
+                default.as_deref().unwrap_or("?"),
+                cmds.join(" ; ")
+            )
         };
         let paths = extra.iter().map(|t| tc.join(t)).collect();
-        push("rustup", "Rust toolchains thừa", "Chỉ gợi ý, kiểm tra rust-toolchain.toml trước", paths, Action::SuggestOnly(advice));
+        push(
+            "rustup",
+            "Rust toolchains thừa",
+            "Chỉ gợi ý, kiểm tra rust-toolchain.toml trước",
+            paths,
+            Action::SuggestOnly(advice),
+        );
     }
     push(
         "storagesense",
@@ -239,7 +357,13 @@ pub fn items(env: &Env) -> Vec<Item> {
 pub fn measure_items(items: &mut [Item]) {
     items.par_iter_mut().for_each(|it| {
         if it.exists {
-            it.bytes = Some(it.paths.iter().filter(|p| !is_link(p)).map(|p| measure(p, false).bytes).sum());
+            it.bytes = Some(
+                it.paths
+                    .iter()
+                    .filter(|p| !is_link(p))
+                    .map(|p| measure(p, false).bytes)
+                    .sum(),
+            );
         }
     });
 }
@@ -262,7 +386,9 @@ fn remove_entry(p: &Path) -> std::io::Result<()> {
 /// (removed, failed) counts for the top-level entries of `dir` matching `pick`.
 fn remove_children(dir: &Path, pick: &dyn Fn(&std::fs::DirEntry) -> bool) -> (u64, u64) {
     let (mut ok, mut failed) = (0, 0);
-    let Ok(rd) = std::fs::read_dir(dir) else { return (0, 0) };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return (0, 0);
+    };
     for e in rd.flatten() {
         if !pick(&e) {
             continue;
@@ -279,7 +405,11 @@ fn remove_children(dir: &Path, pick: &dyn Fn(&std::fs::DirEntry) -> bool) -> (u6
 pub fn clean_older_than(dir: &Path, age: Duration, now: SystemTime) -> (u64, u64) {
     remove_children(dir, &|e| {
         let own = e.metadata().and_then(|m| m.modified()).ok();
-        let inner = if e.file_type().is_ok_and(|t| t.is_dir()) { newest_mtime(&e.path(), 20_000, &|_| false) } else { None };
+        let inner = if e.file_type().is_ok_and(|t| t.is_dir()) {
+            newest_mtime(&e.path(), 20_000, &|_| false)
+        } else {
+            None
+        };
         let newest = own.into_iter().chain(inner).max();
         newest.is_some_and(|t| now.duration_since(t).is_ok_and(|d| d >= age))
     })
@@ -289,9 +419,16 @@ pub fn clean_older_than(dir: &Path, age: Duration, now: SystemTime) -> (u64, u64
 pub fn run(item: &Item) -> anyhow::Result<String> {
     match &item.action {
         Action::Command { args, .. } => {
-            let tool = item.tool.as_ref().ok_or_else(|| anyhow::anyhow!("không tìm thấy công cụ trong PATH"))?;
+            let tool = item
+                .tool
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("không tìm thấy công cụ trong PATH"))?;
             let out = command(tool).args(args).output()?;
-            let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
             anyhow::ensure!(out.status.success(), "lệnh lỗi ({}): {text}", out.status);
             Ok(text)
         }
@@ -311,12 +448,18 @@ pub fn run(item: &Item) -> anyhow::Result<String> {
                     failed.push(d.display().to_string());
                 }
             }
-            Ok(format!("đã xóa {} thư mục, lỗi: {}", dirs.len() - failed.len(), failed.len()))
+            Ok(format!(
+                "đã xóa {} thư mục, lỗi: {}",
+                dirs.len() - failed.len(),
+                failed.len()
+            ))
         }
         Action::RemoveOlderThan { dir, age } => {
             anyhow::ensure!(!is_link(dir), "temp là junction, không xử lý");
             let (ok, failed) = clean_older_than(dir, *age, SystemTime::now());
-            Ok(format!("đã xóa {ok} mục cũ, bỏ qua {failed} mục đang bị khóa"))
+            Ok(format!(
+                "đã xóa {ok} mục cũ, bỏ qua {failed} mục đang bị khóa"
+            ))
         }
         Action::OpenUri(uri) => {
             command("explorer").arg(uri).spawn()?;

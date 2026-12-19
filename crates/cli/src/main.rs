@@ -1,7 +1,9 @@
 //! `dirsweep scan|clean` — CLI over dirsweep-core.
 
 use clap::{Args, Parser, Subcommand};
-use dirsweep_core::delete::{DeleteMode, DeleteOptions, default_log_path, delete_all, too_big_for_trash};
+use dirsweep_core::delete::{
+    DeleteMode, DeleteOptions, default_log_path, delete_all, too_big_for_trash,
+};
 use dirsweep_core::report::{Report, build, render_json, render_table};
 use dirsweep_core::util::{fmt_bytes, plain_path};
 use dirsweep_core::{Event, ScanOptions, preset::presets_from_csv, scan};
@@ -17,7 +19,11 @@ const EXIT_FATAL: u8 = 2;
 const EXIT_EMPTY: u8 = 3;
 
 #[derive(Parser)]
-#[command(name = "dirsweep", version, about = "Find and remove build/dependency folders (node_modules, target, dist, ...)")]
+#[command(
+    name = "dirsweep",
+    version,
+    about = "Find and remove build/dependency folders (node_modules, target, dist, ...)"
+)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -53,7 +59,11 @@ fn list_system() -> u8 {
             (false, _) => "-".to_string(),
             (true, b) => fmt_bytes(b.unwrap_or(0)),
         };
-        let ready = if it.runnable() { "" } else { "  [not runnable]" };
+        let ready = if it.runnable() {
+            ""
+        } else {
+            "  [not runnable]"
+        };
         println!("{:<34} {:>10}  {}{ready}", it.label, size, it.describe());
     }
     EXIT_OK
@@ -61,12 +71,28 @@ fn list_system() -> u8 {
 
 fn list_leftovers() -> u8 {
     use dirsweep_core::leftovers::{default_parents, find, installed_apps, list_dirs};
-    let found = find(&list_dirs(&default_parents()), &installed_apps(), SystemTime::now(), Duration::from_secs(90 * 86_400));
+    let found = find(
+        &list_dirs(&default_parents()),
+        &installed_apps(),
+        SystemTime::now(),
+        Duration::from_secs(90 * 86_400),
+    );
     for l in &found {
-        let idle = l.idle_secs.map_or("?".into(), |s| format!("{}d", s / 86_400));
-        println!("{:>6}  {}  {:?}", idle, plain_path(&l.path).display(), l.reason);
+        let idle = l
+            .idle_secs
+            .map_or("?".into(), |s| format!("{}d", s / 86_400));
+        println!(
+            "{:>6}  {}  {:?}",
+            idle,
+            plain_path(&l.path).display(),
+            l.reason
+        );
     }
-    if found.is_empty() { EXIT_EMPTY } else { EXIT_OK }
+    if found.is_empty() {
+        EXIT_EMPTY
+    } else {
+        EXIT_OK
+    }
 }
 
 #[derive(Args)]
@@ -105,7 +131,9 @@ struct CommonArgs {
 
 fn parse_size(s: &str) -> Result<u64, String> {
     let lower = s.trim().to_ascii_lowercase();
-    let split = lower.find(|c: char| !c.is_ascii_digit()).unwrap_or(lower.len());
+    let split = lower
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(lower.len());
     let (num, unit) = lower.split_at(split);
     let n: u64 = num.parse().map_err(|_| format!("bad size '{s}'"))?;
     let mul = match unit.trim() {
@@ -116,13 +144,16 @@ fn parse_size(s: &str) -> Result<u64, String> {
         "t" | "tb" | "tib" => 1 << 40,
         _ => return Err(format!("bad size unit in '{s}'")),
     };
-    n.checked_mul(mul).ok_or_else(|| format!("size too large '{s}'"))
+    n.checked_mul(mul)
+        .ok_or_else(|| format!("size too large '{s}'"))
 }
 
 fn parse_age(s: &str) -> Result<Duration, String> {
     let lower = s.trim().to_ascii_lowercase();
     let (num, unit) = lower.split_at(lower.len().saturating_sub(1));
-    let n: u64 = num.parse().map_err(|_| format!("bad age '{s}', use 30d / 12h / 90m / 45s"))?;
+    let n: u64 = num
+        .parse()
+        .map_err(|_| format!("bad age '{s}', use 30d / 12h / 90m / 45s"))?;
     let secs = match unit {
         "s" => 1,
         "m" => 60,
@@ -140,7 +171,11 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> u8 {
     let (common, delete) = match cli.cmd {
         Cmd::Scan(c) => (c, None),
-        Cmd::Clean { common, yes, permanent } => (common, Some((yes, permanent))),
+        Cmd::Clean {
+            common,
+            yes,
+            permanent,
+        } => (common, Some((yes, permanent))),
         Cmd::System => return list_system(),
         Cmd::Leftovers => return list_leftovers(),
     };
@@ -191,16 +226,27 @@ fn run(cli: Cli) -> u8 {
     if total == 0 {
         return EXIT_EMPTY;
     }
-    let Some((yes, permanent)) = delete else { return EXIT_OK };
+    let Some((yes, permanent)) = delete else {
+        return EXIT_OK;
+    };
     if !yes {
         if !common.json {
-            println!("DRY RUN - add --yes to delete (Recycle Bin by default, --permanent to skip it)");
+            println!(
+                "DRY RUN - add --yes to delete (Recycle Bin by default, --permanent to skip it)"
+            );
             if !permanent {
                 let big = too_big_for_trash(reports.iter().flat_map(|r| &r.candidates));
                 if !big.is_empty() {
-                    println!("WARNING: {} folders are larger than their drive's Recycle Bin and will fail without --permanent:", big.len());
+                    println!(
+                        "WARNING: {} folders are larger than their drive's Recycle Bin and will fail without --permanent:",
+                        big.len()
+                    );
                     for c in big {
-                        println!("  {} ({})", plain_path(&c.path).display(), fmt_bytes(c.bytes));
+                        println!(
+                            "  {} ({})",
+                            plain_path(&c.path).display(),
+                            fmt_bytes(c.bytes)
+                        );
                     }
                 }
             }
@@ -211,12 +257,20 @@ fn run(cli: Cli) -> u8 {
     let candidates: Vec<_> = reports.into_iter().flat_map(|r| r.candidates).collect();
     let opts = DeleteOptions {
         jobs: common.jobs.unwrap_or(0),
-        mode: if permanent { DeleteMode::Permanent } else { DeleteMode::Trash },
+        mode: if permanent {
+            DeleteMode::Permanent
+        } else {
+            DeleteMode::Trash
+        },
         log_path: default_log_path(SystemTime::now()),
     };
     let summary = delete_all(&candidates, &opts, &cancel, &|_| {});
     if !common.json {
-        println!("deleted {} folders, freed {}", summary.deleted.len(), fmt_bytes(summary.bytes_freed));
+        println!(
+            "deleted {} folders, freed {}",
+            summary.deleted.len(),
+            fmt_bytes(summary.bytes_freed)
+        );
         for (p, e) in &summary.failures {
             println!("FAILED {}: {e}", plain_path(p).display());
         }
@@ -224,7 +278,11 @@ fn run(cli: Cli) -> u8 {
             println!("log: {}", log.display());
         }
     }
-    if summary.failures.is_empty() { EXIT_OK } else { EXIT_PARTIAL }
+    if summary.failures.is_empty() {
+        EXIT_OK
+    } else {
+        EXIT_PARTIAL
+    }
 }
 
 #[cfg(test)]

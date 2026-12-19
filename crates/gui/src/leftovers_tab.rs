@@ -62,7 +62,7 @@ impl LeftoversTab {
                 path: l.path,
             })
             .collect();
-            rows.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+            rows.sort_by_key(|r| std::cmp::Reverse(r.bytes));
             let _ = tx.send(rows);
             ctx.request_repaint();
         });

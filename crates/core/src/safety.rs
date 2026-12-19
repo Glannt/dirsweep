@@ -11,7 +11,9 @@ pub struct PathGuard {
 
 fn denied_in(p: &Path) -> Option<String> {
     p.components().find_map(|c| match c {
-        Component::Normal(n) if is_denied_component(&n.to_string_lossy()) => Some(n.to_string_lossy().into_owned()),
+        Component::Normal(n) if is_denied_component(&n.to_string_lossy()) => {
+            Some(n.to_string_lossy().into_owned())
+        }
         _ => None,
     })
 }
@@ -19,7 +21,8 @@ fn denied_in(p: &Path) -> Option<String> {
 impl PathGuard {
     /// Canonicalizes `root`. Fails when it is missing, not a directory, or on a denied path.
     pub fn new(root: &Path) -> anyhow::Result<Self> {
-        let canon = std::fs::canonicalize(root).with_context(|| format!("path not found: {}", root.display()))?;
+        let canon = std::fs::canonicalize(root)
+            .with_context(|| format!("path not found: {}", root.display()))?;
         if !canon.is_dir() {
             bail!("not a directory: {}", root.display());
         }

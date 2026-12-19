@@ -35,7 +35,11 @@ pub fn fmt_bytes(b: u64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if i == 0 { format!("{b} B") } else { format!("{v:.1} {}", UNITS[i]) }
+    if i == 0 {
+        format!("{b} B")
+    } else {
+        format!("{v:.1} {}", UNITS[i])
+    }
 }
 
 pub fn fmt_age(d: Duration) -> String {
@@ -61,7 +65,12 @@ pub fn utc_stamp(t: SystemTime) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 /// Newest mtime of any file under `dir`, skipping directories `skip_dir` rejects and symlinks.
@@ -72,7 +81,9 @@ pub fn newest_mtime(dir: &Path, cap: usize, skip_dir: &dyn Fn(&str) -> bool) -> 
     let mut seen = 0usize;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
         for e in rd.flatten() {
             let Ok(ft) = e.file_type() else { continue };
             if ft.is_symlink() {
@@ -97,7 +108,9 @@ pub fn newest_mtime(dir: &Path, cap: usize, skip_dir: &dyn Fn(&str) -> bool) -> 
 }
 
 pub fn env_path(var: &str) -> Option<PathBuf> {
-    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(var)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 #[cfg(test)]
@@ -107,7 +120,10 @@ mod tests {
     #[test]
     fn plain_strips_verbatim() {
         assert_eq!(plain_path(Path::new(r"\\?\D:\a")), PathBuf::from(r"D:\a"));
-        assert_eq!(plain_path(Path::new(r"\\?\UNC\srv\s")), PathBuf::from(r"\\srv\s"));
+        assert_eq!(
+            plain_path(Path::new(r"\\?\UNC\srv\s")),
+            PathBuf::from(r"\\srv\s")
+        );
         assert_eq!(plain_path(Path::new(r"D:\a")), PathBuf::from(r"D:\a"));
     }
 
@@ -117,6 +133,9 @@ mod tests {
         assert_eq!(fmt_bytes(6 * 1024 * 1024), "6.0 MiB");
         assert_eq!(fmt_age(Duration::from_secs(3 * 86_400)), "3d");
         assert_eq!(fmt_age(Duration::from_secs(7200)), "2h");
-        assert_eq!(utc_stamp(UNIX_EPOCH + Duration::from_secs(1_781_431_200)), "2026-06-14T10:00:00Z");
+        assert_eq!(
+            utc_stamp(UNIX_EPOCH + Duration::from_secs(1_781_431_200)),
+            "2026-06-14T10:00:00Z"
+        );
     }
 }
