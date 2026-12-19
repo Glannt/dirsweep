@@ -359,7 +359,7 @@ pub fn items(env: &Env) -> Vec<Item> {
             })
             .collect();
         let advice = format!(
-            "Docker: chạy docker system prune rồi thoát Docker Desktop. Chạy wsl --shutdown. Mở terminal quyền admin, gõ diskpart, rồi lần lượt: {} / exit. Hoặc để WSL tự thu gọn: wsl --manage <tên distro> --set-sparse true",
+            "Docker: chạy docker system prune rồi thoát Docker Desktop. Chạy wsl --shutdown. Mở terminal quyền admin, gõ diskpart, rồi lần lượt: {} / exit. Muốn thu gọn nhiều hơn: chạy sudo fstrim -av trong distro trước khi wsl --shutdown",
             cmds.join(" / ")
         );
         push(
