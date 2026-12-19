@@ -19,7 +19,7 @@ trash = "5.4"
 winreg = "0.56"
 winapi-util = "0.1.11"
 clap = { version = "4.6", features = ["derive"] }
-eframe = { version = "0.38", features = ["persistence"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "persistence", "default_fonts", "accesskit"] }
 egui_extras = { version = "0.38", features = ["svg"] }
 rfd = "0.18"
 tempfile = "3"
