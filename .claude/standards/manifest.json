@@ -1,0 +1,42 @@
+{
+  "standardsVersion": "0.2.0",
+  "source": "D:/WorkSpace/project/engineering-standards",
+  "appliedAt": "2026-12-19T03:03:24.702Z",
+  "profiles": [
+    {
+      "id": "lang-rust",
+      "evidence": [
+        "Cargo.toml",
+        "crates/cli/Cargo.toml",
+        "crates/core/Cargo.toml",
+        "crates/gui/Cargo.toml"
+      ]
+    },
+    {
+      "id": "desktop-egui",
+      "evidence": [
+        "Cargo.toml"
+      ]
+    },
+    {
+      "id": "domain-file-cleanup",
+      "evidence": [
+        "Cargo.toml",
+        "crates/core/Cargo.toml"
+      ]
+    }
+  ],
+  "files": {
+    "core/CORE.md": "2bc8b375887c10f2046107b598ed9206c61c1319ebef36121c55481122ca3f79",
+    "workflows/audit.md": "f6d23844dd8007f2118d925d01f78cb302388f48c1cf643c1491b8040ba149a0",
+    "workflows/feature.md": "c64ecd2ef612c64ec7fbfb9e5554b1d1c262ccb1c0d8e9702c919b0e8f9b6dbc",
+    "workflows/bugfix.md": "a2beb81b8a9a1c8a0b6136752e192a4a2d899a477ce987180aae38f18a6da39a",
+    "workflows/refactor.md": "ffdc1d2d4959404583f5ce3595d3f8b2eb65e6ccc7c9188db5a04a55af00b771",
+    "workflows/optimize.md": "093d7cf73f8d198e9fb178536c742f6ea01ccb7e3cc0fea3c66ba43720f82c8c",
+    "workflows/release.md": "95bd5029f01b0b4e54e48766ea09bb67ca307b6113ff1b2e2d54347443358ffe",
+    "profiles/lang/rust.md": "a7a5c5b1ba5ac7759ff58d92ea817ccfabe472f77d25130c7ec01173cd9cc5b4",
+    "profiles/desktop/common.md": "87a3c92bc0606b74d323333ba57a928c3135288046c2667e541c502961f98c92",
+    "profiles/desktop/egui.md": "52b6ca09813d866b521bdb04384f862fa9968584224c74ab6cb50d1ff84d070b",
+    "profiles/domain/file-cleanup.md": "064c11b6f4af933aa87a36747af4e5c188647a179bb8a48395c0c92fd02a94e5"
+  }
+}
